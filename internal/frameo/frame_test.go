@@ -45,10 +45,19 @@ func TestDecodeFrameRejectsBadInput(t *testing.T) {
 	if _, err := decodeFrame([]byte{1, 2, 3}); err == nil {
 		t.Error("want an error for a short message")
 	}
-	bad := encodeFrameBytes(TypeMedia, nil)
-	bad[3] = 0x99
-	if _, err := decodeFrame(bad); err == nil {
-		t.Error("want an error for a wrong prefix")
+}
+
+// The first word changes with Frameo's releases: frames went from 18 to 20,
+// and a client that insisted on 18 heard nothing from them.
+func TestDecodeFrameTakesAnyPrefix(t *testing.T) {
+	for _, msg := range []string{"0000001200000001", "0000001400000001", "0000009900000001"} {
+		b, err := hex.DecodeString(msg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if f, err := decodeFrame(b); err != nil || f.Type != TypeGetInfo {
+			t.Errorf("decodeFrame(%s) = %v, %v, want GetInfo", msg, f, err)
+		}
 	}
 }
 

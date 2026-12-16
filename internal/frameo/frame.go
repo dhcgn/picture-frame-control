@@ -37,13 +37,11 @@ func encodeFrameBytes(msgType int32, payload []byte) []byte {
 	return buf
 }
 
-// decodeFrame splits a message into its type and payload.
+// decodeFrame splits a message into its type and payload. The first word is
+// ignored, as the frame ignores ours: see framePrefix.
 func decodeFrame(b []byte) (Frame, error) {
 	if len(b) < frameHeader {
 		return Frame{}, fmt.Errorf("frameo: message of %d bytes is shorter than a header", len(b))
-	}
-	if prefix := binary.BigEndian.Uint32(b[0:4]); prefix != framePrefix {
-		return Frame{}, fmt.Errorf("frameo: message prefix is %d, want %d", prefix, framePrefix)
 	}
 	return Frame{
 		Type:    int32(binary.BigEndian.Uint32(b[4:8])),

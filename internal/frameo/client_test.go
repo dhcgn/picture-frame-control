@@ -462,6 +462,20 @@ func TestListMedia(t *testing.T) {
 	}
 }
 
+// A frame that leaves a question unanswered must not hold up a caller whose
+// context has no deadline, which is how the app calls.
+func TestListMediaGivesUpOnASilentFrame(t *testing.T) {
+	frame := frameotest.New() // no ListType: it ignores the request
+	c := setupWith(t, frame, &frameo.Options{ReplyTimeout: 200 * time.Millisecond})
+
+	if _, err := c.ListMedia(context.Background()); !errors.Is(err, frameo.ErrNoReply) {
+		t.Errorf("ListMedia = %v, want ErrNoReply", err)
+	}
+	if _, err := c.GetInfo(context.Background()); err != nil {
+		t.Errorf("GetInfo afterwards: %v", err)
+	}
+}
+
 func TestSendRawReachesTheFrame(t *testing.T) {
 	frame := frameotest.New()
 	c := setup(t, frame)

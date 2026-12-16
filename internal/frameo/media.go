@@ -639,10 +639,7 @@ func (c *Client) checkWhole(d *Download, retry bool) error {
 
 // ListMedia asks the frame what it is holding.
 func (c *Client) ListMedia(ctx context.Context) ([]*pb.MediaMetaData, error) {
-	if err := c.send(ctx, TypeGetAllMediaMetaData, &pb.GetAllMediaMetaData{}); err != nil {
-		return nil, err
-	}
-	f, err := c.await(ctx, "the media list", expectType(TypeAllMediaMetaData))
+	f, err := c.ask(ctx, TypeGetAllMediaMetaData, &pb.GetAllMediaMetaData{}, "media list", TypeAllMediaMetaData)
 	if err != nil {
 		return nil, err
 	}

@@ -147,7 +147,7 @@ func (s *FrameService) do(ctx context.Context, id string, read bool, fn func(*fr
 		}
 		cn.drop()
 		if !read || !reused || attempt > 0 || ctx.Err() != nil {
-			return "", err
+			return "", explain(err)
 		}
 	}
 }
@@ -160,8 +160,13 @@ func (s *FrameService) linkOptions(f store.Frame) (link.Options, error) {
 	return link.Options{Identity: id, Name: s.store.Config().ClientName, Mode: link.Mode(f.Mode), Servers: s.servers}, nil
 }
 
-// explain turns the frame's refusals into sentences for the UI.
+// explain turns the frame's refusals, and its silence, into sentences for the
+// UI.
 func explain(err error) error {
+	if errors.Is(err, frameo.ErrNoReply) {
+		return errors.New(i18n.T("Der Frame ist verbunden, antwortet aber nicht. Später erneut versuchen oder den Frame neu starten",
+			"The frame is connected but does not answer. Try again later or restart the frame"))
+	}
 	var fe *frameo.FrameError
 	if !errors.As(err, &fe) {
 		return err

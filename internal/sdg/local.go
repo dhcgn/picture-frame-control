@@ -10,10 +10,13 @@ import (
 	"strings"
 )
 
-// LocalProtocol is the service name a frame answers on when it is called
-// directly over the local network. The relay path uses FrameoProtocol instead:
-// the app asks for "framedump" through the grid and "framedump_local" on the
-// LAN, and a frame accepts either name on a direct connection.
+// LocalProtocol is the service name the Frameo app uses when it calls a frame
+// directly over the local network; through the grid it asks for FrameoProtocol.
+// A frame accepts either name on a direct connection, and this client uses
+// FrameoProtocol on both paths: measured in December 2026 on a frame that sends
+// 20 as the first header word, every second connection made as
+// "framedump_local" answered GetInfo but never a photo listing (8 of 15),
+// while all 24 made as "framedump" answered both.
 const LocalProtocol = "framedump_local"
 
 // LocalService is the DNS-SD service type a frame advertises itself under.
@@ -52,7 +55,8 @@ func IsLocalInstance(instance string, peer PeerID) bool {
 // peer is the frame's peer id, which is also the long-term key it must present
 // — a frame that answers this address with a different key is refused, so a
 // stolen mDNS name gets a caller no further than the grid path would.
-// protocol names the service being called, normally LocalProtocol.
+// protocol names the service being called, normally FrameoProtocol: see
+// LocalProtocol.
 //
 // The service name is the one thing the direct path has to say for itself. On
 // the relay path the grid tells the frame which service a caller wants before

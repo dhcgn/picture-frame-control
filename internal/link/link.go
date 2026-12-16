@@ -174,7 +174,9 @@ func openLocal(ctx context.Context, peer sdg.PeerID, o *Options) (*sdg.Peer, err
 	ep := sdg.Endpoint{Host: addr.String(), Port: found.Port}
 	dial, cancelDial := context.WithTimeout(ctx, localDialTimeout)
 	defer cancelDial()
-	p, err := sdg.DialLocal(dial, ep, peer, o.Identity, sdg.LocalProtocol, &sdg.Options{Logger: o.logger()})
+	// Not sdg.LocalProtocol: under that name frames leave every second
+	// connection without an answer to a photo listing.
+	p, err := sdg.DialLocal(dial, ep, peer, o.Identity, sdg.FrameoProtocol, &sdg.Options{Logger: o.logger()})
 	if err != nil && ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded) {
 		return nil, fmt.Errorf(i18n.T("%s gefunden unter %s, Verbindung aber nicht innerhalb von %v aufgebaut",
 			"found %s at %s, but could not connect within %v"), found.Instance, ep, localDialTimeout)
