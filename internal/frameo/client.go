@@ -3,6 +3,7 @@
 package frameo
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -25,6 +26,14 @@ const segmentSize = 16000
 // generous because the frame writes the file to storage before answering.
 const AckTimeout = 120 * time.Second
 
+// ReplyTimeout is how long to wait for an answer to a plain question: the
+// frame's information or its media list. Both arrive within a second.
+const ReplyTimeout = 30 * time.Second
+
+// ErrNoReply reports that the connection stands but the frame left a question
+// unanswered.
+var ErrNoReply = errors.New("frameo: the frame does not answer")
+
 // Transport is the message pipe to the frame, satisfied by a peer connection.
 type Transport interface {
 	Send(ctx context.Context, msg []byte) error
@@ -34,10 +43,11 @@ type Transport interface {
 
 // Client talks to one frame.
 type Client struct {
-	t    Transport
-	log  *slog.Logger
-	name string
-	r    *reassembler
+	t     Transport
+	log   *slog.Logger
+	name  string
+	reply time.Duration
+	r     *reassembler
 
 	frames chan Frame
 	nextID atomic.Int64
@@ -61,6 +71,8 @@ type Options struct {
 	// connection; empty leaves that question unanswered, as earlier versions
 	// did.
 	Name string
+	// ReplyTimeout overrides the ReplyTimeout constant. Zero means the constant.
+	ReplyTimeout time.Duration
 }
 
 // NewClient starts talking to a frame over an established connection. It takes
@@ -78,6 +90,7 @@ func NewClient(t Transport, o *Options) *Client {
 		t:      t,
 		log:    log,
 		name:   o.Name,
+		reply:  cmp.Or(o.ReplyTimeout, ReplyTimeout),
 		r:      newReassembler(64 << 20),
 		frames: make(chan Frame, 16),
 		done:   make(chan struct{}),
@@ -222,16 +235,25 @@ func (c *Client) await(ctx context.Context, what string, accept func(Frame) bool
 	}
 }
 
-func expectType(t int32) func(Frame) bool {
-	return func(f Frame) bool { return f.Type == t }
+// ask sends a question and waits for the message type that answers it, for at
+// most the reply timeout: callers pass contexts without a deadline, and a frame
+// that stays silent would otherwise hold them up forever.
+func (c *Client) ask(ctx context.Context, msgType int32, m proto.Message, what string, answer int32) (Frame, error) {
+	wait, cancel := context.WithTimeout(ctx, c.reply)
+	defer cancel()
+	if err := c.send(wait, msgType, m); err != nil {
+		return Frame{}, err
+	}
+	f, err := c.await(wait, what, func(f Frame) bool { return f.Type == answer })
+	if err != nil && ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded) {
+		return Frame{}, fmt.Errorf("%w: no %s within %v", ErrNoReply, what, c.reply)
+	}
+	return f, err
 }
 
 // GetInfo asks the frame to describe itself.
 func (c *Client) GetInfo(ctx context.Context) (*pb.FrameInfo, error) {
-	if err := c.send(ctx, TypeGetInfo, &pb.GetInfo{}); err != nil {
-		return nil, err
-	}
-	f, err := c.await(ctx, "frame information", expectType(TypeFrameInfo))
+	f, err := c.ask(ctx, TypeGetInfo, &pb.GetInfo{}, "frame information", TypeFrameInfo)
 	if err != nil {
 		return nil, err
 	}

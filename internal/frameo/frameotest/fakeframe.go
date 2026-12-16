@@ -19,6 +19,11 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
+// sentPrefix is the first header word of everything this frame sends. Real
+// frames have sent 20 since an update in late 2026, and still take the 18 the
+// client sends.
+const sentPrefix = 20
+
 // MessageRW is a message pipe to the client. A test tunnel satisfies it.
 type MessageRW interface {
 	Send([]byte) error
@@ -610,7 +615,7 @@ func (f *Frame) sendInner(rw MessageRW, msgType int32, m proto.Message) error {
 		return err
 	}
 	body := make([]byte, 8+len(payload))
-	binary.BigEndian.PutUint32(body[0:4], 18)
+	binary.BigEndian.PutUint32(body[0:4], sentPrefix)
 	binary.BigEndian.PutUint32(body[4:8], uint32(msgType))
 	copy(body[8:], payload)
 
@@ -688,7 +693,7 @@ func send(rw MessageRW, msgType int32, m proto.Message) error {
 		return err
 	}
 	buf := make([]byte, 8+len(payload))
-	binary.BigEndian.PutUint32(buf[0:4], 18)
+	binary.BigEndian.PutUint32(buf[0:4], sentPrefix)
 	binary.BigEndian.PutUint32(buf[4:8], uint32(msgType))
 	copy(buf[8:], payload)
 	return rw.Send(buf)

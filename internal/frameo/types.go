@@ -11,10 +11,14 @@ import (
 )
 
 // Every message is framed as two big-endian 32-bit integers followed by a
-// protobuf: a constant, then the type that says which protobuf it is.
+// protobuf: a number that moves with Frameo's releases, then the type that
+// says which protobuf it is.
 const (
-	// framePrefix precedes every message. The frame reads it but dispatches
-	// only on the type that follows.
+	// framePrefix precedes every message sent. The frame reads it but
+	// dispatches only on the type that follows. It behaves like a protocol
+	// version: frames sent 18 themselves until an update in late 2026 made
+	// them send 20, while still answering 18. So it is never checked on what
+	// arrives, or the next update would make every frame look silent.
 	framePrefix = 18
 	frameHeader = 8
 )
