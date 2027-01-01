@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
+  import { onMount, untrack } from 'svelte'
   import { SvelteSet } from 'svelte/reactivity'
   import { Events } from '@wailsio/runtime'
   import { FrameService, ImmichService } from '../../bindings/github.com/dhcgn/picture-frame-control'
   import type { MediaItem, Selection, SendProgress } from '../../bindings/github.com/dhcgn/picture-frame-control/models'
   import FrameArt from '../lib/FrameArt.svelte'
-  import { aboutOf, app, errText, loadFrames, loadSources, nameOf, notify, probe, screenOf, sourceIds, statusLine, type Frame } from '../lib/state.svelte'
+  import { aboutOf, accountName, accountOf, app, errText, loadFrames, loadSources, nameOf, notify, probe, reachable, screenOf, sourceIds, statusLine, troubleOf, type Frame } from '../lib/state.svelte'
   import { locale, num, photos, t, videos } from '../lib/i18n.svelte'
 
   let { id, onback, onassign }: { id: string; onback: () => void; onassign: () => void } = $props()
@@ -19,11 +19,21 @@
   // ---- sources ----
   let selection = $state<Selection | null>(null)
   $effect(() => {
-    if (tab !== 'sources' || !frame || app.immich.state !== 'ok') return
-    loadSources()
-    const { albums, tags } = frame.sources
-    if (!albums?.length && !tags?.length) return
-    ImmichService.Preview(albums ?? [], tags ?? []).then((r) => (selection = r)).catch(() => (selection = null))
+    if (tab === 'sources' && app.accounts?.length) untrack(() => loadSources())
+  })
+  const several = $derived((app.accounts?.length ?? 0) > 1)
+  const counted = $derived(frame ? reachable(sourceIds(frame)) : []) // what selection adds up
+  const suppliers = $derived(new Set(counted.map(accountOf)).size)
+  const missing = $derived(frame ? [...new Set(sourceIds(frame).map(accountOf))].filter((a) => app.sources[a] && app.sources[a].state !== 'ok') : [])
+  $effect(() => {
+    if (tab !== 'sources' || !frame || !counted.length) {
+      selection = null
+      return
+    }
+    const albums = reachable(frame.sources.albums ?? []), tags = reachable(frame.sources.tags ?? [])
+    let current = true
+    ImmichService.Preview(albums, tags).then((r) => current && (selection = r)).catch(() => current && (selection = null))
+    return () => (current = false)
   })
 
   // ---- photos on the frame ----
@@ -298,23 +308,31 @@
     {:else}
       <ul class="list panel">
         {#each sids as sid (sid)}
-          {@const src = app.sources?.find((x) => x.id === sid)}
+          {@const from = app.sources[accountOf(sid)]}
+          {@const src = from?.sources?.find((x) => x.id === sid)}
           <li>
             <span class="kind">{frame.sources.tags?.includes(sid) ? 'Tag' : 'Album'}</span>
-            {#if src}{src.name}{:else if app.sources}<span class="warn">{t('In Immich nicht mehr vorhanden', 'No longer in Immich')}</span>{:else}<span class="mono muted">{sid}</span>{/if}
+            {#if src?.name}{src.name}{:else if from && from.state !== 'ok'}<span class="muted">{t('Name erscheint, sobald Immich antwortet', 'Name appears once Immich answers')}</span>{:else if from}<span class="warn">{t('In Immich nicht mehr vorhanden', 'No longer in Immich')}</span>{:else}<span class="mono muted">{sid.split('@')[0]}</span>{/if}
+            {#if several}<span class="muted">{accountName(accountOf(sid))}</span>{/if}
             <span class="n mono">{src && src.count >= 0 ? num(src.count) : ''}</span>
           </li>
         {/each}
       </ul>
+      {#each missing as a (a)}
+        <p class="warn">{troubleOf(a, app.sources[a]?.error ?? '')}</p>
+      {/each}
       {#if selection}
         <p class="hint">
-          {#if selection.videos}
+          {#if suppliers > 1}
+            {t(`Zusammen bis zu ${photos(selection.images)}${selection.videos ? ` und ${videos(selection.videos)}` : ''}. Gleiche Bilder aus mehreren Konten sind hier noch mitgezählt, die genaue Zahl zeigt die Sync-Vorschau.`,
+              `Together up to ${photos(selection.images)}${selection.videos ? ` and ${videos(selection.videos)}` : ''}. The same photo in several accounts is still counted here; the sync preview shows the exact number.`)}
+          {:else if selection.videos}
             {t(`Zusammen ${photos(selection.images)} und ${videos(selection.videos)}, Doppelte einmal gezählt. Videos gehen nur mit ffmpeg.`,
               `Together ${photos(selection.images)} and ${videos(selection.videos)}, duplicates counted once. Videos need ffmpeg.`)}
           {:else}
             {t(`Zusammen ${photos(selection.images)}, Doppelte einmal gezählt.`, `Together ${photos(selection.images)}, duplicates counted once.`)}
           {/if}
-          {#if frame.limit && selection.images > frame.limit}
+          {#if frame.limit && suppliers === 1 && selection.images > frame.limit}
             <span class="warn">{t(`Das Limit von ${frame.limit} Bildern schneidet ${selection.images - frame.limit} ältere ab.`,
               `The limit of ${frame.limit} photos leaves out ${selection.images - frame.limit} older ones.`)}</span>
           {/if}

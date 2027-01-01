@@ -5,7 +5,7 @@
 
 **A Windows desktop app that syncs photos and videos to Frameo digital picture frames.**
 
-Pick any number of [Immich](https://immich.app) albums and tags for each frame, and the app keeps the frame in step with them. Local folders as a source are planned ([#1](https://github.com/dhcgn/picture-frame-control/issues/1)).
+Pick any number of [Immich](https://immich.app) albums and tags for each frame, from one or several Immich accounts, and the app keeps the frame in step with them. Local folders as a source are planned ([#1](https://github.com/dhcgn/picture-frame-control/issues/1)).
 
 <p>
   <img src="docs/screenshots/frames.png" alt="Frames page: two paired frames with their recent photos, resolution, number of photos and connection" width="49%">
@@ -21,6 +21,7 @@ Pick any number of [Immich](https://immich.app) albums and tags for each frame, 
 ## Features
 
 - **Sources:** multiple Immich albums and tags per frame, and the same album or tag on several frames (many to many). Parent tags include their child tags.
+- **Several Immich accounts:** of different people on one server, or on different servers. A photo that several accounts have goes onto a frame once. If an account cannot be reached, its photos stay on the frames and the others sync as usual.
 - **Sync with a preview:** see what will be sent, kept and deleted before anything happens. The frame mirrors its sources: new photos are sent, photos no longer selected are removed.
 - **Photos sent from elsewhere** (e.g. from a phone) are only deleted if you say so, one by one or all at once.
 - **Photos:** with ImageMagick, shrunk from the original to the frame's screen as WebP. Without it, Immich's preview, or the full-size image where the preview is too small.
@@ -58,7 +59,7 @@ Made with invented frames, albums and drawn landscapes (see [Development](#devel
     <td><a href="docs/screenshots/sync-done.png"><img src="docs/screenshots/sync-done.png" alt="Sync result with the log"></a><br><b>After the sync</b>: the result per frame and the log.</td>
   </tr>
   <tr>
-    <td><a href="docs/screenshots/settings.png"><img src="docs/screenshots/settings.png" alt="App settings: language, Immich, ImageMagick and ffmpeg, identity"></a><br><b>Settings</b>: language, Immich, ImageMagick and ffmpeg, identity.</td>
+    <td><a href="docs/screenshots/settings.png"><img src="docs/screenshots/settings.png" alt="App settings: language, Immich accounts, ImageMagick and ffmpeg, identity"></a><br><b>Settings</b>: language, Immich accounts, ImageMagick and ffmpeg, identity.</td>
     <td></td>
   </tr>
 </table>
@@ -67,7 +68,7 @@ Made with invented frames, albums and drawn landscapes (see [Development](#devel
 
 To download from Immich, convert, and upload to the frame, the app needs access to both sides:
 
-- **Immich** (version 3.2 or later): the server address and an API key (in Immich: *Account Settings → API Keys*) with read access to albums, tags and assets, and permission to view and download assets.
+- **Immich** (version 3.2 or later): the server address and an API key (in Immich: *Account Settings → API Keys*) with read access to albums, tags and assets, and permission to view and download assets. For several accounts, one key each.
 - **The frame:**
   - **Pairing:** with the code shown on the frame, or taken over from an existing [unframeo](https://github.com/borje/unframeo) setup.
   - **Permissions:** to list, mirror and delete photos, the app needs **view** and **manage** on the frame. It asks for them, and the frame's owner taps *Allow* on the frame.
@@ -76,12 +77,14 @@ To download from Immich, convert, and upload to the frame, the app needs access 
 ## Getting started
 
 1. Download the latest `picture-frame-control_<version>_windows_amd64.exe` from [Releases](https://github.com/dhcgn/picture-frame-control/releases/latest) and run it. There is no installer.
-2. Under **Settings**, enter your Immich address and API key.
+2. Under **Settings**, add your Immich account with the server address and API key.
 3. Under **Frames**, pair a frame, then request the view and manage permissions.
 4. Under **Assignment**, tick the albums and tags for each frame and save.
 5. Under **Sync**, check the preview and start the sync.
 
-Settings are stored in `%APPDATA%\picture-frame-control`. The API key and the pairing key are encrypted there for your Windows user (DPAPI).
+Settings are stored in `%APPDATA%\picture-frame-control`. The API keys and the pairing key are encrypted there for your Windows user (DPAPI). Only one copy of the app runs at a time; starting it again brings the running one to the front.
+
+Versions up to v0.8.3 know one Immich account. Their settings keep working after the update, and that account is then the first in the list. Going back to such a version works too, but it uses only that account, and its next sync removes the other accounts' photos from the frames.
 
 ### Optional: ImageMagick and ffmpeg
 
@@ -107,9 +110,11 @@ go test ./...             # tests; frame, grid and Immich run as fakes
 wails3 task screenshots   # docs/screenshots, with made-up data
 ```
 
+`wails3 dev` uses your real settings, so close the installed app first: only one copy runs at a time.
+
 Tests that use ImageMagick or ffmpeg run when the tools are installed and are skipped otherwise. Live tests against a real frame paired with unframeo: `go test -tags live ./internal/frameo`
 
-**Screenshots:** `wails3 task screenshots` builds the app in server mode and runs it with a profile of its own, against a fake Immich (five albums, five tags, drawn landscapes) and two fake frames. A headless Chrome or Edge then clicks through every view and saves it to `docs/screenshots`. Nothing of your own settings or photos is used. Run it again after changing the UI. ImageMagick, if installed, is shown as set up.
+**Screenshots:** `wails3 task screenshots` builds the app in server mode and runs it with a profile of its own, against two fake Immich accounts (a few albums and tags, drawn landscapes) and two fake frames. A headless Chrome or Edge then clicks through every view and saves it to `docs/screenshots`. Nothing of your own settings or photos is used. Run it again after changing the UI. ImageMagick, if installed, is shown as set up.
 
 HTML mockups of the screens (German): [mockups](mockups/index.html)
 

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dhcgn/picture-frame-control/internal/account"
 	"github.com/dhcgn/picture-frame-control/internal/frameo"
 	"github.com/dhcgn/picture-frame-control/internal/frameo/frameotest"
 	"github.com/dhcgn/picture-frame-control/internal/frameo/pb"
@@ -173,7 +174,7 @@ func TestSyncMirrorsImmichOntoFrame(t *testing.T) {
 	frame.DeleteType = frameo.TypeDeleteMedia
 	frame.Library = []*pb.MediaMetaData{{MediaId: 500, IsVisible: true}} // sent from a phone
 	frames, st, f := withFakeFrame(t, frame)
-	if err := st.SetImmichAPIKey("k"); err != nil {
+	if err := st.SetImmichAPIKey(account.Main, "k"); err != nil {
 		t.Fatal(err)
 	}
 	_ = st.Update(func(c *store.Config) error { c.ImmichServer = immichSrv.URL; return nil })
@@ -288,7 +289,7 @@ func TestSyncSendsVideos(t *testing.T) {
 	frame := frameotest.New()
 	frame.ListType = frameo.TypeGetAllMediaMetaData
 	frames, st, f := withFakeFrame(t, frame)
-	_ = st.SetImmichAPIKey("k")
+	_ = st.SetImmichAPIKey(account.Main, "k")
 	_ = st.Update(func(c *store.Config) error { c.ImmichServer = immichSrv.URL; c.FFmpeg = ffmpeg; return nil })
 	_ = st.UpdateFrame(f.ID, func(fr *store.Frame) {
 		fr.Sources.Albums = []string{"a"}

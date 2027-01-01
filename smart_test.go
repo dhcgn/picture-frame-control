@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dhcgn/picture-frame-control/internal/account"
 	"github.com/dhcgn/picture-frame-control/internal/frameo"
 	"github.com/dhcgn/picture-frame-control/internal/frameo/frameotest"
 	"github.com/dhcgn/picture-frame-control/internal/frameo/pb"
@@ -50,7 +51,7 @@ func TestSyncSmartFitsPortrait(t *testing.T) {
 	frame := frameotest.New()
 	frame.ListType = frameo.TypeGetAllMediaMetaData
 	frames, st, f := withFakeFrame(t, frame)
-	if err := st.SetImmichAPIKey("k"); err != nil {
+	if err := st.SetImmichAPIKey(account.Main, "k"); err != nil {
 		t.Fatal(err)
 	}
 	_ = st.Update(func(c *store.Config) error { c.ImmichServer = immichSrv.URL; return nil })

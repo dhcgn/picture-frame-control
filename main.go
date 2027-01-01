@@ -4,12 +4,16 @@ package main
 
 import (
 	"embed"
+	"fmt"
+	"hash/crc32"
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/updater"
+	"golang.org/x/sys/windows"
 
 	"github.com/dhcgn/picture-frame-control/internal/i18n"
 	"github.com/dhcgn/picture-frame-control/internal/sdg"
@@ -36,16 +40,16 @@ func main() {
 
 	dir, err := store.DefaultDir()
 	if err != nil {
-		log.Fatal(err)
+		fatal(err)
 	}
 	st, err := store.Open(dir)
 	if err != nil {
-		log.Fatal(err)
+		fatal(err)
 	}
 	i18n.SetLanguage(i18n.Resolve(st.Config().Language))
 	cache, err := os.UserCacheDir()
 	if err != nil {
-		log.Fatal(err)
+		fatal(err)
 	}
 	cacheDir := filepath.Join(cache, "picture-frame-control")
 	frames := NewFrameService(st, cacheDir)
@@ -58,9 +62,21 @@ func main() {
 	}
 	updates := &UpdateService{}
 
+	var window *application.WebviewWindow
 	app := application.New(application.Options{
 		Name:        "Picture-Frame-Control",
 		Description: "Mirrors Immich albums and tags onto Frameo photo frames",
+		// Two copies would overwrite each other's settings, so a second one
+		// only brings up the first. Per data folder: the screenshot test runs
+		// next to the real app with a folder of its own.
+		SingleInstance: &application.SingleInstanceOptions{
+			UniqueID: fmt.Sprintf("com.github.dhcgn.picture-frame-control-%x", crc32.ChecksumIEEE([]byte(strings.ToLower(dir)))),
+			OnSecondInstanceLaunch: func(application.SecondInstanceData) {
+				if window != nil {
+					window.Focus() // also brings back a minimised one
+				}
+			},
+		},
 		Services: []application.Service{
 			application.NewService(frames),
 			application.NewService(&SettingsService{store: st, frames: frames}),
@@ -83,7 +99,7 @@ func main() {
 		}
 	}
 
-	app.Window.NewWithOptions(application.WebviewWindowOptions{
+	window = app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:            "Picture-Frame-Control " + version,
 		Width:            1280,
 		Height:           800,
@@ -94,6 +110,15 @@ func main() {
 	})
 
 	if err := app.Run(); err != nil {
-		log.Fatal(err)
+		fatal(err)
 	}
+}
+
+// fatal says why the app cannot run and ends it. A windowed program has no
+// console, so without the message it would just seem not to start.
+func fatal(err error) {
+	text, _ := windows.UTF16PtrFromString(err.Error())
+	title, _ := windows.UTF16PtrFromString("Picture-Frame-Control")
+	_, _ = windows.MessageBox(0, text, title, windows.MB_ICONERROR)
+	log.Fatal(err)
 }

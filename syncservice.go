@@ -24,6 +24,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/dhcgn/picture-frame-control/internal/account"
 	"github.com/dhcgn/picture-frame-control/internal/frameo"
 	"github.com/dhcgn/picture-frame-control/internal/frameo/pb"
 	"github.com/dhcgn/picture-frame-control/internal/i18n"
@@ -47,7 +48,7 @@ type SyncService struct {
 
 	mu       sync.Mutex
 	cancel   context.CancelFunc        // set while a sync runs
-	albumsOf map[string][]immich.Album // asset id -> its albums, for captions
+	albumsOf map[string][]immich.Album // asset (account.Ref) -> its albums, for captions
 }
 
 // SyncProgress is emitted as "sync:progress".
@@ -91,67 +92,68 @@ type FramePlan struct {
 	Skipped   int      `json:"skipped"` // videos, until they are supported
 	OverLimit int      `json:"overLimit"`
 	CanDelete bool     `json:"canDelete"`
+
+	Accounts   []AccountPhotos `json:"accounts"`   // who supplies what belongs on the frame
+	Duplicates int             `json:"duplicates"` // photos several accounts have; the frame gets them once
+	Removed    int             `json:"removed"`    // of Delete: from accounts no longer set up
+}
+
+// AccountPhotos is an account's share of a frame.
+type AccountPhotos struct {
+	Account string `json:"account"`
+	Photos  int    `json:"photos"`
+	State   string `json:"state"` // as in Account; unless "ok" the photos just stay, not counted in Keep
+	Error   string `json:"error"` // in words, when State is not "ok"
 }
 
 type prepared struct {
 	frame     store.Frame
-	wanted    []syncplan.Asset // what belongs on the frame, newest first, within the limit
+	accounts  []source
+	away      map[string]error // account id -> why it cannot be asked now
+	shared    map[string]bool  // checksums of files several accounts have
 	plan      syncplan.Plan
 	manifest  *syncplan.Manifest
 	skipped   int
-	overLimit int
 	canManage bool
 }
 
-// prepare works out the plan for one frame from Immich, the frame itself and
-// the manifest.
-func (s *SyncService) prepare(ctx context.Context, id string) (*prepared, error) {
+// prepare works out the plan for one frame from the Immich accounts, the
+// frame itself and the manifest. An account that cannot be asked does not
+// hold up the others: what it put on the frame just stays.
+func (s *SyncService) prepare(ctx context.Context, id string, accounts []source) (*prepared, error) {
 	f, err := s.store.Frame(id)
 	if err != nil {
 		return nil, err
 	}
-	c, err := s.immich.client()
-	if err != nil {
-		return nil, err
+	if len(accounts) == 0 {
+		return nil, errors.New(i18n.T("Immich ist noch nicht verbunden. Server und API-Key in den Einstellungen eintragen",
+			"Immich is not connected yet. Enter server and API key in the settings"))
 	}
-	assets, err := c.Assets(ctx, f.Sources.Albums, f.Sources.Tags, f.CaptionPeople)
-	if err != nil {
-		return nil, err
-	}
-	p := &prepared{frame: f}
-	var wanted []syncplan.Asset
-	peopleOf := map[string]string{} // asset id -> "Danny (30), Maria (4)"
-	ffmpeg := s.store.Config().FFmpeg != ""
-	years := map[string]int{}
-	for _, a := range assets {
-		video := a.Type == immich.Video
-		// Videos need ffmpeg, and Frameo takes none shorter than 4 s.
-		if video && (!ffmpeg || a.Length() > 0 && a.Length() < videoMin) {
-			p.skipped++
-			continue
+	p := &prepared{frame: f, accounts: accounts, away: map[string]error{}}
+	away := map[string]bool{}
+	var found [][]syncplan.Asset
+	for _, a := range accounts {
+		src := f.Sources.Of(a.ID)
+		if src.Empty() {
+			continue // no need to ask: nothing of this account belongs on the frame
 		}
-		wanted = append(wanted, syncplan.Asset{ID: a.ID, Checksum: a.Checksum, Taken: takenAt(a), Name: a.OriginalFileName, Video: video, Length: a.Length()})
-		years[a.ID] = localYear(a)
-		if f.CaptionPeople {
-			peopleOf[a.ID] = peopleCaption(a.People, localTakenAt(a))
+		err := a.err
+		if err == nil {
+			var assets []syncplan.Asset
+			var skipped int
+			if assets, skipped, err = s.wanted(ctx, a, f, src); err == nil {
+				found = append(found, assets)
+				p.skipped += skipped
+				continue
+			}
 		}
-	}
-	if f.Caption == "album" {
-		if err := s.albumCaptions(ctx, c, wanted, f.Sources.Albums); err != nil {
-			return nil, err
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
 		}
-		for i := range wanted {
-			wanted[i].Caption = withYear(wanted[i].Caption, years[wanted[i].ID])
-		}
+		away[a.ID], p.away[a.ID] = true, err
 	}
-	for i := range wanted {
-		wanted[i].Caption = joinCaption(wanted[i].Caption, peopleOf[wanted[i].ID])
-	}
-	slices.SortStableFunc(wanted, func(a, b syncplan.Asset) int { return b.Taken.Compare(a.Taken) })
-	if f.Limit > 0 && len(wanted) > f.Limit {
-		p.overLimit = len(wanted) - f.Limit
-		wanted = wanted[:f.Limit]
-	}
+	wanted, shared := syncplan.Merge(found)
+	p.shared = shared
 
 	onFrame := map[int64]bool{}
 	if _, err := s.frames.do(ctx, id, true, func(fc *frameo.Client) error {
@@ -176,9 +178,47 @@ func (s *SyncService) prepare(ctx context.Context, id string) (*prepared, error)
 	if p.manifest, err = syncplan.Load(s.manifestPath(id)); err != nil {
 		return nil, fmt.Errorf("%s: %w", i18n.T("Sync-Stand nicht lesbar", "Sync record unreadable"), err)
 	}
-	p.wanted = wanted
-	p.plan = syncplan.Compute(wanted, p.manifest.Entries, onFrame)
+	p.plan = syncplan.Compute(wanted, p.manifest.Entries, onFrame, f.Limit, away)
 	return p, nil
+}
+
+// wanted lists what an account's albums and tags put on a frame, with the
+// captions. skipped counts the videos that cannot go.
+func (s *SyncService) wanted(ctx context.Context, from source, f store.Frame, src store.Sources) (wanted []syncplan.Asset, skipped int, err error) {
+	albums := ids(src.Albums)
+	assets, err := from.client.Assets(ctx, albums, ids(src.Tags), f.CaptionPeople)
+	if err != nil {
+		return nil, 0, err
+	}
+	peopleOf := map[string]string{} // asset -> "Danny (30), Maria (4)"
+	ffmpeg := s.store.Config().FFmpeg != ""
+	years := map[string]int{}
+	for _, a := range assets {
+		video := a.Type == immich.Video
+		// Videos need ffmpeg, and Frameo takes none shorter than 4 s.
+		if video && (!ffmpeg || a.Length() > 0 && a.Length() < videoMin) {
+			skipped++
+			continue
+		}
+		id := account.Ref(a.ID, from.ID)
+		wanted = append(wanted, syncplan.Asset{ID: id, Checksum: a.Checksum, Taken: takenAt(a), Name: a.OriginalFileName, Video: video, Length: a.Length()})
+		years[id] = localYear(a)
+		if f.CaptionPeople {
+			peopleOf[id] = peopleCaption(a.People, localTakenAt(a))
+		}
+	}
+	if f.Caption == "album" {
+		if err := s.albumCaptions(ctx, from.client, wanted, albums); err != nil {
+			return nil, 0, err
+		}
+		for i := range wanted {
+			wanted[i].Caption = withYear(wanted[i].Caption, years[wanted[i].ID])
+		}
+	}
+	for i := range wanted {
+		wanted[i].Caption = joinCaption(wanted[i].Caption, peopleOf[wanted[i].ID])
+	}
+	return wanted, skipped, nil
 }
 
 // albumCaptions gives each asset the name of an Immich album it is in,
@@ -197,7 +237,7 @@ func (s *SyncService) albumCaptions(ctx context.Context, c *immich.Client, asset
 			if !ok {
 				sem <- struct{}{}
 				var err error
-				albums, err = c.AlbumsOf(ctx, assets[i].ID)
+				albums, err = c.AlbumsOf(ctx, account.ID(assets[i].ID))
 				<-sem
 				if err != nil {
 					mu.Lock()
@@ -346,24 +386,85 @@ func joinCaption(album, people string) string {
 	return album + " + " + people
 }
 
+// FramePhotos is how many photos of something are on a frame.
+type FramePhotos struct {
+	FrameID string `json:"frameId"`
+	Photos  int    `json:"photos"`
+}
+
+// PhotosOf counts, frame by frame, the photos an account put there, by what
+// the last syncs recorded. Frames without any are left out.
+func (s *SyncService) PhotosOf(accountID string) []FramePhotos {
+	out := []FramePhotos{}
+	for _, f := range s.store.Config().Frames {
+		m, err := syncplan.Load(s.manifestPath(f.ID))
+		if err != nil {
+			continue
+		}
+		n := 0
+		for _, e := range m.Entries {
+			if account.Of(e.AssetID) == accountID {
+				n++
+			}
+		}
+		if n > 0 {
+			out = append(out, FramePhotos{FrameID: f.ID, Photos: n})
+		}
+	}
+	return out
+}
+
 // Preview works out, without changing anything, what a sync would do on
 // each frame.
 func (s *SyncService) Preview(ctx context.Context, frameIDs []string) []FramePlan {
+	accounts := s.immich.open(ctx)
 	out := make([]FramePlan, len(frameIDs))
 	for i, id := range frameIDs {
 		out[i] = FramePlan{FrameID: id}
-		p, err := s.prepare(ctx, id)
+		p, err := s.prepare(ctx, id, accounts)
 		if err != nil {
 			out[i].Error = err.Error()
 			continue
 		}
 		out[i].Keep, out[i].Send, out[i].Delete = len(p.plan.Keep), len(p.plan.Send), len(p.plan.Delete)
-		out[i].Skipped, out[i].OverLimit, out[i].CanDelete = p.skipped, p.overLimit, p.canManage
+		out[i].Skipped, out[i].OverLimit, out[i].CanDelete = p.skipped, p.plan.OverLimit, p.canManage
+		out[i].Accounts, out[i].Duplicates, out[i].Removed = p.shares()
 		for _, m := range p.plan.Foreign {
 			out[i].Foreign = append(out[i].Foreign, strconv.FormatInt(m, 10))
 		}
 	}
 	return out
+}
+
+// shares sums the plan up by account.
+func (p *prepared) shares() (from []AccountPhotos, duplicates, removed int) {
+	n := map[string]int{}
+	for _, a := range p.plan.Wanted {
+		n[account.Of(a.ID)]++
+		if p.shared[a.Checksum] {
+			duplicates++
+		}
+	}
+	for _, e := range p.plan.Away {
+		n[account.Of(e.AssetID)]++
+	}
+	known := map[string]bool{}
+	for _, a := range p.accounts {
+		known[a.ID] = true
+		share := AccountPhotos{Account: a.ID, Photos: n[a.ID], State: stateOK}
+		if err := p.away[a.ID]; err != nil {
+			share.State, share.Error = stateOf(err), reason(a.Account, err)
+		} else if share.Photos == 0 {
+			continue
+		}
+		from = append(from, share)
+	}
+	for _, e := range p.plan.Delete {
+		if !known[account.Of(e.AssetID)] {
+			removed++
+		}
+	}
+	return from, duplicates, removed
 }
 
 // RunFrame is one frame to sync, with the foreign photos the user agreed to
@@ -404,10 +505,11 @@ func (s *SyncService) Run(ctx context.Context, frames []RunFrame) ([]FrameResult
 		s.mu.Unlock()
 	}()
 
+	accounts := s.immich.open(ctx)
 	// ponytail: frames run one after another; one goroutine per frame if the total time hurts
 	out := make([]FrameResult, 0, len(frames))
 	for _, rf := range frames {
-		r := s.runFrame(ctx, rf)
+		r := s.runFrame(ctx, rf, accounts)
 		if r.Error != "" {
 			s.log(rf.FrameID, "error", "%s", r.Error)
 		}
@@ -427,16 +529,25 @@ func (s *SyncService) Cancel() {
 	}
 }
 
-func (s *SyncService) runFrame(ctx context.Context, rf RunFrame) FrameResult {
+func (s *SyncService) runFrame(ctx context.Context, rf RunFrame, accounts []source) FrameResult {
 	id := rf.FrameID
 	res := FrameResult{FrameID: id}
 	s.emit("sync:progress", SyncProgress{Frame: id, Phase: "prepare"})
-	p, err := s.prepare(ctx, id)
+	p, err := s.prepare(ctx, id, accounts)
 	if err != nil {
 		res.Error = err.Error()
 		return res
 	}
 	m := p.manifest
+	from, _, _ := p.shares()
+	client := map[string]*immich.Client{}
+	for _, a := range accounts {
+		client[a.ID] = a.client
+		if i := slices.IndexFunc(from, func(x AccountPhotos) bool { return x.Account == a.ID && x.State != stateOK }); i >= 0 {
+			s.log(id, "warn", i18n.T("%s: %s. Auf dem Frame bleibt von diesem Konto alles, wie es ist: %s", "%s: %s. What this account has on the frame stays as it is: %s"),
+				a.DisplayName(), from[i].Error, i18n.Photos(from[i].Photos))
+		}
+	}
 	if rf.Force {
 		// Without "manage" the old copies would stay next to the new ones.
 		if !p.canManage {
@@ -445,10 +556,10 @@ func (s *SyncService) runFrame(ctx context.Context, rf RunFrame) FrameResult {
 		}
 		s.log(id, "info", i18n.T("Alles von dieser App neu senden: %s", "Resending everything from this app: %s"), i18n.Photos(len(p.plan.Keep)))
 		p.plan.Delete = append(p.plan.Delete, p.plan.Keep...)
-		p.plan.Keep, p.plan.Send = nil, p.wanted
+		p.plan.Keep, p.plan.Send = nil, p.plan.Wanted
 	}
 	s.log(id, "info", i18n.T("%s: %d bleiben, %d senden, %d löschen", "%s: %d stay, %d to send, %d to delete"),
-		p.frame.DisplayName(), len(p.plan.Keep), len(p.plan.Send), len(p.plan.Delete))
+		p.frame.DisplayName(), len(p.plan.Keep)+len(p.plan.Away), len(p.plan.Send), len(p.plan.Delete))
 
 	// Delete first: it makes room for what follows.
 	var del []int64
@@ -480,16 +591,12 @@ func (s *SyncService) runFrame(ctx context.Context, rf RunFrame) FrameResult {
 		s.log(id, "info", i18n.T("%s gelöscht", "%s deleted"), i18n.Photos(len(del)))
 	}
 	m.RemoveEntries(p.plan.Stale)
+	m.Relabel(p.plan.Keep)
 	if err := m.Save(); err != nil {
 		res.Error = i18n.T("Sync-Stand nicht speicherbar: ", "Could not save the sync record: ") + err.Error()
 		return res
 	}
 
-	c, err := s.immich.client()
-	if err != nil {
-		res.Error = err.Error()
-		return res
-	}
 	if len(p.plan.Send) > 0 {
 		if w, h, _, ok := s.shrinkTo(p.frame); ok {
 			s.log(id, "info", i18n.T("ImageMagick verkleinert die Bilder auf %d×%d (%s)", "ImageMagick shrinks the photos to %d×%d (%s)"), w, h, strings.ToUpper(shrinkFormat))
@@ -511,6 +618,7 @@ func (s *SyncService) runFrame(ctx context.Context, rf RunFrame) FrameResult {
 			break
 		}
 		s.emit("sync:progress", SyncProgress{Frame: id, Phase: "send", Done: i, Total: len(p.plan.Send), Item: a.Name})
+		c := client[account.Of(a.ID)]
 		var fit bool
 		var sendTo func(*frameo.Client) (int64, error)
 		var variant string
@@ -836,7 +944,7 @@ func (s *SyncService) fetch(ctx context.Context, c *immich.Client, id, base, ren
 			return hit[0], rendition + "-" + strings.TrimPrefix(filepath.Ext(hit[0]), "."), int(st.Size()), nil
 		}
 	}
-	data, ext, err := c.Thumbnail(ctx, id, rendition)
+	data, ext, err := c.Thumbnail(ctx, account.ID(id), rendition)
 	if err != nil {
 		return "", "", 0, err
 	}

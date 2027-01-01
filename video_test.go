@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dhcgn/picture-frame-control/internal/account"
 	"github.com/dhcgn/picture-frame-control/internal/store"
 	"github.com/dhcgn/picture-frame-control/internal/syncplan"
 )
@@ -124,10 +125,10 @@ func TestVideoFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = st.SetImmichAPIKey("k")
+	_ = st.SetImmichAPIKey(account.Main, "k")
 	_ = st.Update(func(c *store.Config) error { c.ImmichServer = srv.URL; c.FFmpeg = ffmpeg; return nil })
 	s := &SyncService{store: st, immich: &ImmichService{store: st}, cacheDir: t.TempDir(), emit: func(string, any) {}}
-	c, err := s.immich.client()
+	c, err := s.immich.client(account.Main)
 	if err != nil {
 		t.Fatal(err)
 	}
