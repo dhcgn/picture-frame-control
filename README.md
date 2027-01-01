@@ -25,7 +25,11 @@ Pick any number of [Immich](https://immich.app) albums and tags for each frame, 
 - **Photos sent from elsewhere** (e.g. from a phone) are only deleted if you say so, one by one or all at once.
 - **Photos:** with ImageMagick, shrunk from the original to the frame's screen as WebP. Without it, Immich's preview, or the full-size image where the preview is too small.
 - **Videos:** with ffmpeg, converted to what Frameo plays: H.264/AAC, up to the frame's resolution, 30 fps, under 125 MB, cut at 4:59. Without ffmpeg they are skipped.
-- **Captions:** optionally the name of the Immich album a photo is in, plus the year it was taken unless the name already has one, and the people Immich assigned to the photo with their age on the day: `Ostsee 2021 + Danny (30), Maria (4)`. From 5 people on only initial and age.
+- **Display per frame** *(off by default: crop)*: crop, fit, or *smart*, which crops photos that match the screen's orientation and fits the others (e.g. portrait photos on a landscape frame). Frames mounted upright are supported.
+- **Compact videos** *(off by default: standard)*: per frame, 720p at about 2 Mbps (about 15 MB per minute) instead of the standard quality, to save storage.
+- **Captions** *(off by default)*: the name of the Immich album a photo is in, plus the year it was taken unless the name already has one.
+- **People in captions** *(off by default, works with or without the album name)*: the people Immich assigned to the photo with their age on the day: `Ostsee 2021 + Danny (30), Maria (4)`. From 5 people on only initial and age.
+- **Where to switch on** display, compact videos, captions and people: per frame, under **Frames → the frame → Settings**. Display and video quality apply to photos and videos sent from then on; **Force sync** converts the ones already on the frame again. A changed caption is sent again by the next sync.
 - **Force sync:** resend everything with the current settings, e.g. after installing ImageMagick.
 - **Frame management:** find frames on the network, pair, rename, browse the photos on a frame, hide, show, delete, download, and send files by hand.
 - **Limits:** keep at most a number of photos per frame, newest first. A full frame stops the sync for that frame and says so.
@@ -46,7 +50,7 @@ Made with invented frames, albums and drawn landscapes (see [Development](#devel
     <td><a href="docs/screenshots/frame-sources.png"><img src="docs/screenshots/frame-sources.png" alt="The albums and tags assigned to a frame"></a><br><b>Sources</b> of one frame and what they add up to.</td>
   </tr>
   <tr>
-    <td><a href="docs/screenshots/frame-settings.png"><img src="docs/screenshots/frame-settings.png" alt="Settings of one frame: name, caption, limit, display, orientation, connection, permissions"></a><br><b>Frame settings</b>: name, caption, limit, crop, fit or smart (fit portrait photos only), standard or compact videos (720p, about 2 Mbps, to save storage), portrait mounting, connection, permissions.</td>
+    <td><a href="docs/screenshots/frame-settings.png"><img src="docs/screenshots/frame-settings.png" alt="Settings of one frame: name, caption, limit, display, orientation, connection, permissions"></a><br><b>Frame settings</b>: name, caption (album, year, people with their age), limit, crop, fit or smart (fit portrait photos only), standard or compact videos (720p, about 2 Mbps, to save storage), portrait mounting, connection, permissions.</td>
     <td><a href="docs/screenshots/assignment.png"><img src="docs/screenshots/assignment.png" alt="Matrix of albums and tags against frames, with the result per frame"></a><br><b>Assignment</b>: albums and tags against frames, many to many, with the result per frame.</td>
   </tr>
   <tr>

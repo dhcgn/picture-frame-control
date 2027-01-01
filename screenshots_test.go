@@ -97,7 +97,7 @@ func TestScreenshots(t *testing.T) {
 	})
 
 	lib.addFrame(t, grid, st, dataDir, demoFrame{
-		place: "Living room", screen: store.Size{W: 1280, H: 800}, caption: "album", limit: 500,
+		place: "Living room", screen: store.Size{W: 1280, H: 800}, caption: "album", people: true, scale: "smart", video: "compact", limit: 500,
 		albums: []string{"summer", "garden"}, tags: []string{"tag-pets"},
 		unsent: 4, stale: true, foreign: 3, hidden: 1, firstID: 5001,
 	})
@@ -239,6 +239,7 @@ type demoAsset struct {
 	Portrait     bool
 	Taken        time.Time
 	Albums, Tags []string
+	People       []immich.Person
 	Kind         string // what the drawn landscape shows
 	Seed         int
 }
@@ -294,6 +295,12 @@ func newDemoLibrary() *demoLibrary {
 			}
 			if i%3 == 0 {
 				a.Albums = append(a.Albums, "best")
+			}
+			switch i % 3 { // made-up people, so the captions show names and ages
+			case 0:
+				a.People = []immich.Person{{ID: "p-anna", Name: "Anna", BirthDate: "1991-03-02"}, {ID: "p-ben", Name: "Ben", BirthDate: "2019-09-14"}}
+			case 1:
+				a.People = []immich.Person{{ID: "p-ben", Name: "Ben", BirthDate: "2019-09-14"}}
 			}
 			if i%2 == 0 {
 				a.Tags = append(a.Tags, g.tags...)
@@ -404,6 +411,7 @@ func (l *demoLibrary) serve(t *testing.T) string {
 		m := map[string]any{
 			"id": a.ID, "type": immich.Image, "checksum": "c-" + a.ID, "originalFileName": a.Name,
 			"fileCreatedAt": a.Taken.Format(time.RFC3339), "localDateTime": a.Taken.Format(time.RFC3339), "duration": nil,
+			"people": a.People,
 		}
 		if a.Video {
 			m["type"], m["duration"] = immich.Video, 14_000
@@ -483,6 +491,8 @@ type demoFrame struct {
 	screen       store.Size
 	rotate       bool
 	caption      string
+	people       bool   // caption: add the people with their age
+	scale, video string // "" for the defaults
 	limit        int
 	albums, tags []string
 	unsent       int   // the newest photos, added in Immich since the last sync
@@ -509,7 +519,11 @@ func (l *demoLibrary) addFrame(t *testing.T, grid *sdgtest.Grid, st *store.Store
 	}
 
 	f := store.NewFrame(sdg.PeerID(peer), "")
-	f.Mode, f.Rotate, f.Caption, f.Limit = "relay", d.rotate, d.caption, d.limit
+	f.Mode, f.Rotate, f.Caption, f.CaptionPeople, f.Limit = "relay", d.rotate, d.caption, d.people, d.limit
+	if d.scale != "" {
+		f.Scale = d.scale
+	}
+	f.Video = d.video
 	f.Sources = store.Sources{Albums: d.albums, Tags: d.tags}
 	learn(&f, fr.Info)
 	if err := st.AddFrame(f); err != nil {
@@ -551,7 +565,10 @@ func (l *demoLibrary) addFrame(t *testing.T, grid *sdgtest.Grid, st *store.Store
 	for i, a := range onFrame {
 		caption := ""
 		if d.caption == "album" {
-			caption = pickAlbum(l.albumsOf(a), d.albums)
+			caption = withYear(pickAlbum(l.albumsOf(a), d.albums), a.Taken.Year())
+		}
+		if d.people {
+			caption = joinCaption(caption, peopleCaption(a.People, a.Taken))
 		}
 		m.Entries = append(m.Entries, syncplan.Entry{AssetID: a.ID, Checksum: "c-" + a.ID, Variant: "preview-jpg", Caption: caption,
 			MediaID: id, Taken: a.Taken.UnixMilli(), Bytes: 380_000, SentAt: sent})
