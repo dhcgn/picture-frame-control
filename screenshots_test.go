@@ -3,8 +3,8 @@
 //go:build screenshots
 
 // TestScreenshots takes the screenshots in docs/screenshots. It builds the
-// app in server mode, runs it against a fake Immich and two fake frames
-// filled with made-up albums and drawn landscapes, and walks a headless
+// app in server mode, runs it against two fake Immich accounts and two fake
+// frames filled with made-up albums and drawn landscapes, and walks a headless
 // Chrome or Edge through every view. The app gets a profile of its own, so
 // nothing of this machine's settings is read or changed:
 //
@@ -42,6 +42,7 @@ import (
 	"github.com/chromedp/chromedp"
 	"github.com/chromedp/chromedp/kb"
 
+	"github.com/dhcgn/picture-frame-control/internal/account"
 	"github.com/dhcgn/picture-frame-control/internal/frameo"
 	"github.com/dhcgn/picture-frame-control/internal/frameo/frameotest"
 	"github.com/dhcgn/picture-frame-control/internal/frameo/pb"
@@ -70,7 +71,7 @@ func TestScreenshots(t *testing.T) {
 	}
 
 	lib := newDemoLibrary()
-	immichURL := lib.serve(t)
+	immichURL := lib.serve(t, 2283)
 	grid, err := sdgtest.NewGrid()
 	if err != nil {
 		t.Fatal(err)
@@ -85,7 +86,7 @@ func TestScreenshots(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := st.SetImmichAPIKey("demo"); err != nil {
+	if err := st.SetImmichAPIKey(account.Main, "demo"); err != nil {
 		t.Fatal(err)
 	}
 	// ImageMagick as it would be set up, ffmpeg not: the settings show both
@@ -95,11 +96,16 @@ func TestScreenshots(t *testing.T) {
 		c.Magick = tools["magick"].find()
 		return nil
 	})
+	second, err := st.AddAccount(store.Account{Server: newSecondLibrary(lib).serve(t, 2284)}, "demo")
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	lib.addFrame(t, grid, st, dataDir, demoFrame{
 		place: "Living room", screen: store.Size{W: 1280, H: 800}, caption: "album", people: true, scale: "smart", video: "compact", limit: 500,
 		albums: []string{"summer", "garden"}, tags: []string{"tag-pets"},
 		unsent: 4, stale: true, foreign: 3, hidden: 1, firstID: 5001,
+		more: []string{account.Ref("bikes", second.ID), account.Ref("copies", second.ID)},
 	})
 	lib.addFrame(t, grid, st, dataDir, demoFrame{
 		place: "Kitchen", screen: store.Size{W: 1024, H: 600}, rotate: true,
@@ -235,6 +241,7 @@ func waitFor(t *testing.T, url string) {
 // demoAsset is a made-up photo or video in the fake Immich.
 type demoAsset struct {
 	ID, Name     string
+	File         string // the same in every library that has the photo
 	Video        bool
 	Portrait     bool
 	Taken        time.Time
@@ -245,6 +252,7 @@ type demoAsset struct {
 }
 
 type demoLibrary struct {
+	user   string
 	assets []demoAsset
 	albums []immich.Album
 	tags   []immich.Tag
@@ -255,6 +263,7 @@ type demoLibrary struct {
 
 func newDemoLibrary() *demoLibrary {
 	l := &demoLibrary{
+		user: "Anna",
 		albums: []immich.Album{
 			{ID: "summer", Name: "Summer 2024"}, {ID: "christmas", Name: "Christmas 2023"},
 			{ID: "garden", Name: "Our garden"}, {ID: "alps", Name: "Hiking the Alps"},
@@ -289,6 +298,7 @@ func newDemoLibrary() *demoLibrary {
 				Taken: g.start.Add(time.Duration(i) * 97 * time.Minute), Albums: []string{g.album},
 				Video: slices.Contains(g.videos, i), Portrait: i%5 == 2,
 			}
+			a.File = "c-" + a.ID
 			a.Name = fmt.Sprintf("IMG_%04d.jpg", n)
 			if a.Video {
 				a.Name = fmt.Sprintf("VID_%04d.mp4", n)
@@ -312,6 +322,35 @@ func newDemoLibrary() *demoLibrary {
 			n++
 		}
 	}
+	l.countAlbums()
+	return l
+}
+
+// newSecondLibrary is another user's: bike tours, and copies of some of the
+// first user's garden photos.
+func newSecondLibrary(first *demoLibrary) *demoLibrary {
+	l := &demoLibrary{
+		user:   "Ben",
+		albums: []immich.Album{{ID: "bikes", Name: "Bike tours"}, {ID: "copies", Name: "From Anna"}},
+		tags:   []immich.Tag{{ID: "tag-cooking", Name: "Cooking", Value: "Cooking"}},
+		jpegs:  map[string][]byte{},
+	}
+	for i := range 9 {
+		id := fmt.Sprintf("bikes-%02d", i)
+		l.assets = append(l.assets, demoAsset{ID: id, File: "c-" + id, Name: fmt.Sprintf("DSC_%04d.jpg", 301+i), Kind: "mountain", Seed: 7000 + i,
+			Taken: time.Date(2024, 9, 7, 11, 5*i, 0, 0, time.UTC), Albums: []string{"bikes"}})
+	}
+	for _, a := range first.assets {
+		if a.Albums[0] == "garden" && !a.Video && len(l.assets) < 15 {
+			a.ID, a.Albums, a.Tags, a.People = "copy-"+a.ID, []string{"copies"}, nil, nil
+			l.assets = append(l.assets, a)
+		}
+	}
+	l.countAlbums()
+	return l
+}
+
+func (l *demoLibrary) countAlbums() {
 	for i := range l.albums {
 		for _, a := range l.assets {
 			if slices.Contains(a.Albums, l.albums[i].ID) {
@@ -319,7 +358,6 @@ func newDemoLibrary() *demoLibrary {
 			}
 		}
 	}
-	return l
 }
 
 // match is what Immich's search filter selects: assets in any of the albums
@@ -405,11 +443,11 @@ func (l *demoLibrary) photo(a demoAsset, size string) []byte {
 	return l.jpegs[key]
 }
 
-// serve starts the fake Immich, on Immich's usual port where it is free.
-func (l *demoLibrary) serve(t *testing.T) string {
+// handler is the fake Immich.
+func (l *demoLibrary) handler() http.Handler {
 	assetJSON := func(a demoAsset) map[string]any {
 		m := map[string]any{
-			"id": a.ID, "type": immich.Image, "checksum": "c-" + a.ID, "originalFileName": a.Name,
+			"id": a.ID, "type": immich.Image, "checksum": a.File, "originalFileName": a.Name,
 			"fileCreatedAt": a.Taken.Format(time.RFC3339), "localDateTime": a.Taken.Format(time.RFC3339), "duration": nil,
 			"people": a.People,
 		}
@@ -434,7 +472,7 @@ func (l *demoLibrary) serve(t *testing.T) string {
 		reply(w, map[string]int{"major": 3, "minor": 4, "patch": 0})
 	})
 	mux.HandleFunc("GET /api/users/me", func(w http.ResponseWriter, r *http.Request) {
-		reply(w, map[string]string{"name": "Anna", "email": "anna@example.com"})
+		reply(w, map[string]string{"name": l.user, "email": l.user + "@example.com"})
 	})
 	mux.HandleFunc("GET /api/albums", func(w http.ResponseWriter, r *http.Request) {
 		id := r.URL.Query().Get("assetId")
@@ -471,15 +509,19 @@ func (l *demoLibrary) serve(t *testing.T) string {
 		}
 		http.NotFound(w, r)
 	})
+	return mux
+}
 
-	ln, err := net.Listen("tcp", "127.0.0.1:2283")
+// serve starts the fake Immich, on port where it is free.
+func (l *demoLibrary) serve(t *testing.T, port int) string {
+	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
 	if err != nil {
 		ln, err = net.Listen("tcp", "127.0.0.1:0")
 	}
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := &http.Server{Handler: mux}
+	srv := &http.Server{Handler: l.handler()}
 	go func() { _ = srv.Serve(ln) }()
 	t.Cleanup(func() { _ = srv.Close() })
 	return fmt.Sprintf("http://localhost:%d", ln.Addr().(*net.TCPAddr).Port)
@@ -495,11 +537,12 @@ type demoFrame struct {
 	scale, video string // "" for the defaults
 	limit        int
 	albums, tags []string
-	unsent       int   // the newest photos, added in Immich since the last sync
-	stale        bool  // one photo on the frame is no longer selected
-	foreign      int   // photos sent from a phone
-	hidden       int   // photos hidden on the frame
-	firstID      int64 // media ids start here
+	more         []string // albums of other accounts, nothing of them sent yet
+	unsent       int      // the newest photos, added in Immich since the last sync
+	stale        bool     // one photo on the frame is no longer selected
+	foreign      int      // photos sent from a phone
+	hidden       int      // photos hidden on the frame
+	firstID      int64    // media ids start here
 }
 
 func (l *demoLibrary) addFrame(t *testing.T, grid *sdgtest.Grid, st *store.Store, dataDir string, d demoFrame) {
@@ -524,7 +567,7 @@ func (l *demoLibrary) addFrame(t *testing.T, grid *sdgtest.Grid, st *store.Store
 		f.Scale = d.scale
 	}
 	f.Video = d.video
-	f.Sources = store.Sources{Albums: d.albums, Tags: d.tags}
+	f.Sources = store.Sources{Albums: slices.Concat(d.albums, d.more), Tags: d.tags}
 	learn(&f, fr.Info)
 	if err := st.AddFrame(f); err != nil {
 		t.Fatal(err)
@@ -570,7 +613,7 @@ func (l *demoLibrary) addFrame(t *testing.T, grid *sdgtest.Grid, st *store.Store
 		if d.people {
 			caption = joinCaption(caption, peopleCaption(a.People, a.Taken))
 		}
-		m.Entries = append(m.Entries, syncplan.Entry{AssetID: a.ID, Checksum: "c-" + a.ID, Variant: "preview-jpg", Caption: caption,
+		m.Entries = append(m.Entries, syncplan.Entry{AssetID: a.ID, Checksum: a.File, Variant: "preview-jpg", Caption: caption,
 			MediaID: id, Taken: a.Taken.UnixMilli(), Bytes: 380_000, SentAt: sent})
 		hide := i%7 == 3 && i/7 < d.hidden // every seventh, as many as asked for
 		add(a, !hide, sent.Add(time.Duration(-i)*time.Minute))

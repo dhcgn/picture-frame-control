@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dhcgn/picture-frame-control/internal/account"
 	"github.com/dhcgn/picture-frame-control/internal/store"
 	"github.com/dhcgn/picture-frame-control/internal/syncplan"
 )
@@ -45,7 +46,7 @@ func fakeRenditions(t *testing.T, magick string) (*SyncService, *immichCounter) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := st.SetImmichAPIKey("k"); err != nil {
+	if err := st.SetImmichAPIKey(account.Main, "k"); err != nil {
 		t.Fatal(err)
 	}
 	_ = st.Update(func(c *store.Config) error { c.ImmichServer = srv.URL; c.Magick = magick; return nil })
@@ -76,7 +77,7 @@ func frameOf(w, h int, scale string, rotate bool) store.Frame {
 // image where the frame would have to enlarge the preview.
 func TestMediaFileNeverBelowScreen(t *testing.T) {
 	s, cnt := fakeRenditions(t, "")
-	c, err := s.immich.client()
+	c, err := s.immich.client(account.Main)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +114,7 @@ func TestMediaFileShrinks(t *testing.T) {
 		t.Skip("ImageMagick is not installed")
 	}
 	s, cnt := fakeRenditions(t, magick)
-	c, err := s.immich.client()
+	c, err := s.immich.client(account.Main)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -217,7 +218,7 @@ func TestSmartEncodesLikeCrop(t *testing.T) {
 		t.Skip("ImageMagick is not installed")
 	}
 	s, _ := fakeRenditions(t, magick)
-	c, err := s.immich.client()
+	c, err := s.immich.client(account.Main)
 	if err != nil {
 		t.Fatal(err)
 	}

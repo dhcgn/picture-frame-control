@@ -3,10 +3,10 @@
   import { SvelteSet } from 'svelte/reactivity'
   import { SyncService } from '../../bindings/github.com/dhcgn/picture-frame-control'
   import FrameArt from '../lib/FrameArt.svelte'
-  import { app, errText, isPortrait, nameOf, notify, planSync, probe, type FramePlan } from '../lib/state.svelte'
+  import { accountName, app, errText, isPortrait, nameOf, notify, planSync, probe, troubleOf, type FramePlan } from '../lib/state.svelte'
   import { num, photos, t } from '../lib/i18n.svelte'
 
-  let { onassign }: { onassign: () => void } = $props()
+  let { onassign, onsettings }: { onassign: () => void; onsettings: () => void } = $props()
 
   const sync = app.sync
   // Per frame: take part in the next run, what to do with foreign photos, and
@@ -17,7 +17,7 @@
   let force = $state<Record<string, boolean>>({})
 
   onMount(() => {
-    if (!sync.running && app.immich.state !== 'none') planSync()
+    if (!sync.running && app.accounts?.length !== 0) planSync()
   })
 
   // New plans: default every frame that can sync to taking part. This must
@@ -39,6 +39,9 @@
   // A forced frame resends what would stay, after deleting the old copies.
   const forced = (p: FramePlan) => force[p.frameId] && p.canDelete
   const keepOf = (p: FramePlan) => (forced(p) ? 0 : p.keep)
+  // Accounts that do not answer: nobody knows what they want, so their photos stay.
+  const awayOf = (p: FramePlan) => (p.accounts ?? []).filter((a) => a.state !== 'ok')
+  const uncheckedOf = (p: FramePlan) => awayOf(p).reduce((sum, a) => sum + a.photos, 0)
   const sendOf = (p: FramePlan) => p.send + (forced(p) ? p.keep : 0)
   const delOf = (p: FramePlan) => (p.canDelete ? p.delete + (forced(p) ? p.keep : 0) + foreignToDelete(p).length : 0)
   const totals = $derived(
@@ -92,8 +95,9 @@
   </div>
 </div>
 
-{#if app.immich.state === 'none'}
-  <div class="panel empty"><p><strong>{t('Immich ist noch nicht verbunden.', 'Immich is not connected yet.')}</strong></p><p class="muted">{t('Server und API-Key in den Einstellungen eintragen.', 'Enter server and API key in the settings.')}</p></div>
+{#if app.accounts?.length === 0}
+  <div class="panel empty"><p><strong>{t('Immich ist noch nicht verbunden.', 'Immich is not connected yet.')}</strong></p><p class="muted">{t('Server und API-Key in den Einstellungen eintragen.', 'Enter server and API key in the settings.')}</p>
+    <button class="btn primary" onclick={onsettings}>{t('Zu den Einstellungen', 'Go to settings')}</button></div>
 {:else if app.frames.length === 0}
   <div class="panel empty"><p><strong>{t('Noch kein Frame gekoppelt.', 'No frame paired yet.')}</strong></p></div>
 {:else if !sync.plans}
@@ -124,23 +128,43 @@
           {:else}
             {@const del = delOf(p)}
             {@const send = sendOf(p)}
+            {@const away = awayOf(p)}
+            {@const unchecked = uncheckedOf(p)}
             <div class="bar">
               <span style:flex={keepOf(p)} style:background="var(--keep)"></span>
+              <span style:flex={unchecked} class="hatch"></span>
               <span style:flex={send} style:background="var(--send)"></span>
               <span style:flex={del} style:background="var(--del)"></span>
               <span style:flex={(p.foreign?.length ?? 0) - fd.length} style:background="var(--foreign)"></span>
             </div>
             <div class="facts">
-              <span><i style:background="var(--keep)"></i>{t('Bleibt', 'Stays')} <b>{n(keepOf(p))}</b></span>
+              <span><i style:background="var(--keep)"></i>{t('Bleibt', 'Stays')} <b>{n(keepOf(p) + unchecked)}</b>{#if unchecked}<span class="muted"> {keepOf(p) ? t(`(davon ${n(unchecked)} ungeprüft)`, `(${n(unchecked)} of them not checked)`) : t('(ungeprüft)', '(not checked)')}</span>{/if}</span>
               <span><i style:background="var(--send)"></i>{t('Senden', 'To send')} <b>{n(send)}</b></span>
-              <span><i style:background="var(--del)"></i>{t('Löschen', 'To delete')} <b>{n(del)}</b>{#if forced(p)}<span class="muted"> {t('alle Bilder dieser App, sie kommen neu', 'every photo from this app; they come again')}</span>{:else if p.delete && p.canDelete}<span class="muted"> {t('nicht mehr ausgewählt oder geändert', 'no longer selected, or changed')}</span>{/if}</span>
+              <span><i style:background="var(--del)"></i>{t('Löschen', 'To delete')} <b>{n(del)}</b>{#if forced(p)}<span class="muted"> {t('alle Bilder dieser App, sie kommen neu', 'every photo from this app; they come again')}</span>{:else if p.removed && p.canDelete}<span class="muted"> {p.removed === p.delete ? t('von entfernten Konten', 'from removed accounts') : t(`(davon ${n(p.removed)} von entfernten Konten)`, `(${n(p.removed)} of them from removed accounts)`)}</span>{:else if p.delete && p.canDelete}<span class="muted"> {t('nicht mehr ausgewählt oder geändert', 'no longer selected, or changed')}</span>{/if}</span>
               {#if p.foreign?.length}<span><i style:background="var(--foreign)"></i>{t('Fremd', 'Foreign')} <b>{n(p.foreign.length)}</b></span>{/if}
               {#if p.skipped}<span><i style:background="var(--skip)"></i>{t('Übersprungen', 'Skipped')} <b>{n(p.skipped)}</b><span class="muted">{p.skipped === 1 ? t('Video', 'video') : t('Videos', 'videos')}: {t('ohne ffmpeg oder kürzer als 4 s', 'without ffmpeg, or shorter than 4 s')}</span></span>{/if}
               {#if p.overLimit}<span class="warn">{t('Über dem Limit', 'Over the limit')} <b>{n(p.overLimit)}</b><span class="muted"> {t('ältere werden nicht gesendet', 'older ones are not sent')}</span></span>{/if}
             </div>
+            {#if (p.accounts?.length ?? 0) > 1}
+              <div class="from">
+                {#each p.accounts ?? [] as a (a.account)}<span>{accountName(a.account)} <b>{n(a.photos)}</b></span>{/each}
+                {#if p.duplicates}<span>{t(`${photos(p.duplicates)} in mehreren Konten, nur einmal gesendet`, `${photos(p.duplicates)} in several accounts, sent once`)}</span>{/if}
+              </div>
+            {/if}
+            {#each away as a (a.account)}
+              <div class="note away">
+                <b>{troubleOf(a.account, a.error)}.</b>
+                {#if a.photos}{a.photos === 1
+                  ? t('1 Bild aus diesem Konto bleibt unverändert auf dem Frame.', '1 photo from this account stays on the frame unchanged.')
+                  : t(`${photos(a.photos)} aus diesem Konto bleiben unverändert auf dem Frame.`, `${photos(a.photos)} from this account stay on the frame unchanged.`)}
+                {:else}{t('Von diesem Konto ist noch nichts auf dem Frame.', 'Nothing from this account is on the frame yet.')}{/if}
+                {#if (p.accounts?.length ?? 0) > away.length}{t('Die übrigen Konten werden normal gesynct.', 'The other accounts sync normally.')}{/if}
+                {#if a.state === 'key'}<button class="link" onclick={onsettings}>{t('In den Einstellungen beheben', 'Fix in settings')}</button>{/if}
+              </div>
+            {/each}
             {#if !f.sources.albums?.length && !f.sources.tags?.length}
               <div class="note">{t('Diesem Frame sind keine Alben oder Tags zugeordnet.', 'No albums or tags are assigned to this frame.')} <button class="link" onclick={onassign}>{t('Zuordnen', 'Assign')}</button></div>
-            {:else if send === 0 && del === 0}
+            {:else if send === 0 && del === 0 && !away.length}
               <div class="note ok">{t('Alles aktuell. Auf diesem Frame gibt es nichts zu senden oder zu löschen.', 'All up to date. There is nothing to send to or delete from this frame.')}</div>
             {/if}
             {#if p.keep}
@@ -148,7 +172,8 @@
                 <input type="checkbox" bind:checked={force[p.frameId]} disabled={!p.canDelete} />
                 <span><b>{t('Alles neu senden (Force Sync)', 'Resend everything (force sync)')}</b>
                   <span class="muted">{t('Löscht die Bilder dieser App von diesem Frame und sendet sie neu, aufbereitet nach den aktuellen Einstellungen. Fremde Bilder bleiben.',
-                    'Deletes the photos from this app on this frame and sends them again, prepared with the current settings. Foreign photos stay.')}</span></span>
+                    'Deletes the photos from this app on this frame and sends them again, prepared with the current settings. Foreign photos stay.')}
+                    {#if away.length}{t(`Bilder von ${away.map((a) => accountName(a.account)).join(', ')} sind ausgenommen.`, `Photos from ${away.map((a) => accountName(a.account)).join(', ')} are left out.`)}{/if}</span></span>
               </label>
             {/if}
             {#if p.delete && !p.canDelete}
@@ -230,6 +255,10 @@
   .facts b + .muted { margin-left: .35em; } /* Svelte drops the space before it */
   .facts i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
   .note { grid-column: 2 / 4; font-size: 14px; padding: 10px 12px; border-radius: 6px; background: var(--wall); }
+  .note.away { background: none; border: 1px solid var(--skip); }
+  .from { grid-column: 2 / 4; font-size: 14px; color: var(--ink-2); display: flex; flex-wrap: wrap; gap: 4px 18px; }
+  .from b { font-family: var(--mono); font-weight: 500; color: var(--ink); }
+  .hatch { background: repeating-linear-gradient(135deg, var(--keep) 0 4px, transparent 4px 8px); }
   .force { grid-column: 2 / 4; display: flex; gap: 10px; align-items: flex-start; font-size: 14px; cursor: pointer; }
   .force input { width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--del); flex: none; }
   .force .muted { display: block; }

@@ -1,0 +1,581 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Picture-Frame-Control · Mockup: several Immich accounts</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gloock&family=Atkinson+Hyperlegible:wght@400;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* ---- copy of frontend/src/app.css ---- */
+/* Tokens and shared pieces, taken from mockups/index.html. */
+:root {
+  --wall: #dde2e6;
+  --wall-2: #cfd5da;
+  --mat: #fafaf7;
+  --ink: #1a1f24;
+  --ink-2: #56606a;
+  --rule: #c3cad0;
+  --wood-hi: #6b4a35;
+  --wood-lo: #2b1d15;
+  --side: #2a1e17;
+  --side-ink: #efe9e2;
+  --side-ink-2: #b9a99b;
+  --brass: #b5893a;
+  --brass-ink: #241a08;
+  --keep: #8c969f;
+  --send: #2f7d5b;
+  --del: #b23a3a;
+  --foreign: #7a5ba6;
+  --skip: #c9a24a;
+  --shadow: 0 12px 22px -12px rgb(20 25 30 / .45);
+  --display: "Gloock", Georgia, serif;
+  --ui: "Atkinson Hyperlegible", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --wall: #1b1f22; --wall-2: #24292d; --mat: #2a2f33; --ink: #e8eaec; --ink-2: #9aa4ad;
+    --rule: #3a4147; --side: #140e0b; --brass: #d2a65a; --keep: #6d7780;
+    --send: #4fae84; --del: #e06464; --foreign: #a68bd0; --skip: #d9b45e;
+    --shadow: 0 12px 22px -12px rgb(0 0 0 / .8);
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; }
+body { background: var(--wall); color: var(--ink); font: 15px/1.45 var(--ui); }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+a { color: inherit; }
+
+.head { display: flex; align-items: flex-end; gap: 16px; margin-bottom: 28px; flex-wrap: wrap; }
+.head h1 { font-family: var(--display); font-weight: 400; font-size: 38px; line-height: 1; margin: 0; }
+.head p { margin: 6px 0 0; color: var(--ink-2); }
+.head .actions { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+
+.btn { border: 1px solid var(--rule); background: var(--mat); padding: 8px 14px; border-radius: 6px; cursor: pointer; }
+.btn:hover:not(:disabled) { border-color: var(--ink-2); }
+.btn.primary { background: var(--brass); border-color: var(--brass); color: var(--brass-ink); font-weight: 700; }
+.btn.danger { color: var(--del); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+
+.mono { font-family: var(--mono); font-size: 13px; }
+.muted { color: var(--ink-2); }
+.ok { color: var(--send); }
+.warn { color: var(--del); }
+.hint { font-size: 13px; color: var(--ink-2); margin: 6px 0 0; }
+.panel { background: var(--mat); border: 1px solid var(--rule); border-radius: 8px; }
+
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--keep); margin-right: 6px; vertical-align: 1px; }
+.dot.local { background: var(--send); }
+.dot.relay { background: var(--skip); }
+.dot.busy { background: var(--brass); animation: pulse 1s ease-in-out infinite alternate; }
+@keyframes pulse { to { opacity: .3; } }
+
+.seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; background: var(--mat); }
+.seg button { all: unset; cursor: pointer; padding: 7px 12px; font-size: 14px; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--mat); }
+.seg button:focus-visible { outline: 2px solid var(--brass); outline-offset: -2px; }
+
+.form { display: grid; grid-template-columns: 230px 1fr; }
+.form > .row { display: contents; }
+.form .row > * { padding: 16px 18px; border-bottom: 1px solid var(--rule); }
+.form .row:last-child > * { border-bottom: none; }
+.form .k { font-weight: 700; }
+.form .k small { display: block; font-weight: 400; color: var(--ink-2); font-size: 13px; margin-top: 2px; }
+.form input[type=text], .form input[type=number] {
+  border: 1px solid var(--rule); background: var(--wall); border-radius: 6px; padding: 7px 10px; width: min(420px, 100%);
+}
+.form input[type=number] { width: 110px; }
+.group-title { font: 12px var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--ink-2); margin: 30px 0 10px; }
+
+dialog { border: none; border-radius: 10px; padding: 0; background: var(--mat); color: var(--ink); width: min(480px, 92vw); box-shadow: 0 30px 60px -20px rgb(0 0 0 / .5); }
+dialog::backdrop { background: rgb(20 15 10 / .55); }
+dialog .in { padding: 26px 28px; }
+dialog h2 { font-family: var(--display); font-weight: 400; font-size: 26px; margin: 0 0 6px; }
+dialog footer { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 28px; border-top: 1px solid var(--rule); }
+dialog label { display: block; font-weight: 700; margin: 16px 0 6px; }
+dialog input { width: 100%; border: 1px solid var(--rule); border-radius: 6px; background: var(--wall); padding: 10px 12px; }
+dialog input.code { font: 22px var(--mono); text-align: center; letter-spacing: .08em; }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* ---- copied from the app's components ---- */
+.shell { display: grid; grid-template-columns: 228px 1fr; min-height: 100vh; }
+.side { background: var(--side); color: var(--side-ink); padding: 22px 14px; display: flex; flex-direction: column; gap: 4px; position: sticky; top: 0; height: 100vh; box-shadow: inset -6px 0 10px -6px rgb(0 0 0 / .6); }
+.brand { font-family: var(--display); font-size: 21px; line-height: 1.1; padding: 0 10px 22px; }
+.brand small { display: block; font: 12px var(--mono); color: var(--side-ink-2); margin-top: 6px; }
+.nav { all: unset; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 6px; color: var(--side-ink-2); }
+.nav:hover:not(:disabled) { color: var(--side-ink); background: rgb(255 255 255 / .05); }
+.nav:focus-visible, .foot:focus-visible { outline: 2px solid var(--brass); }
+.nav[aria-current='page'] { color: var(--side-ink); background: rgb(255 255 255 / .08); box-shadow: inset 3px 0 0 var(--brass); }
+.nav:disabled { cursor: default; opacity: .5; }
+.foot { all: unset; cursor: pointer; margin-top: auto; font-size: 13px; color: var(--side-ink-2); padding: 12px 10px 0; border-top: 1px solid rgb(255 255 255 / .1); }
+.foot b { color: var(--side-ink); font-weight: 400; }
+.foot .host { font: 12px var(--mono); word-break: break-all; }
+.dot.error { background: var(--del); }
+main { padding: 30px 40px 80px; min-width: 0; }
+.link { all: unset; cursor: pointer; text-decoration: underline; }
+.link:focus-visible { outline: 2px solid var(--brass); }
+.empty { padding: 22px 24px; }
+.empty p { margin: 0 0 10px; }
+.frame { padding: 3px; border-radius: 2px; background: linear-gradient(145deg, var(--wood-hi), var(--wood-lo) 70%); }
+.frame .mat { background: #fbfbf8; padding: 3px; }
+.frame .ph { aspect-ratio: 16 / 10; background: linear-gradient(135deg, hsl(var(--h) 18% 74%), hsl(calc(var(--h) + 35) 16% 52%)); }
+.frame.portrait .ph { aspect-ratio: 10 / 16; }
+
+.filterbar { display: flex; gap: 14px; align-items: center; margin-bottom: 14px; flex-wrap: wrap; }
+.filterbar input[type='search'], .filterbar select { border: 1px solid var(--rule); background: var(--mat); border-radius: 6px; padding: 8px 12px; }
+.filterbar input[type='search'] { width: 260px; }
+.filterbar .count { margin-left: auto; }
+.wrap { overflow: auto; max-height: calc(100vh - 290px); min-height: 320px; }
+table { border-collapse: separate; border-spacing: 0; width: 100%; }
+th, td { padding: 9px 14px; border-bottom: 1px solid var(--rule); text-align: left; background: var(--mat); }
+thead th { position: sticky; top: 0; z-index: 1; vertical-align: bottom; font-weight: 400; }
+.num { text-align: right; white-space: nowrap; color: var(--ink-2); }
+.fr { text-align: center; width: 130px; }
+.mini { width: 56px; margin: 0 auto 8px; }
+.mini.portrait { width: 34px; }
+.fname { font-family: var(--display); font-size: 16px; }
+.c { text-align: center; }
+td input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--brass); cursor: pointer; }
+td input:disabled { cursor: not-allowed; opacity: .6; }
+tr.grp th { background: var(--wall-2); font: 12px var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--ink-2); }
+tfoot td { position: sticky; bottom: 0; background: var(--wall-2); border-top: 2px solid var(--ink); font-size: 13px; vertical-align: top; }
+.big { font-family: var(--display); font-size: 22px; display: block; }
+
+.plans { display: grid; gap: 18px; padding-bottom: 70px; }
+.plan { padding: 20px 22px; display: grid; grid-template-columns: 70px 1fr auto; gap: 8px 20px; align-items: start; }
+.art { width: 70px; grid-row: span 6; }
+.art.portrait { width: 46px; justify-self: center; }
+h3 { font-family: var(--display); font-weight: 400; font-size: 22px; margin: 0; }
+.pick { display: flex; gap: 8px; align-items: center; font-size: 14px; }
+.pick input { width: 18px; height: 18px; accent-color: var(--brass); }
+.bar { display: flex; height: 12px; border-radius: 3px; overflow: hidden; background: var(--wall-2); grid-column: 2 / 4; }
+.facts { grid-column: 2 / 4; display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 14px; }
+.facts b { font-family: var(--mono); font-weight: 500; }
+.facts i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.note { grid-column: 2 / 4; font-size: 14px; padding: 10px 12px; border-radius: 6px; background: var(--wall); }
+.force { grid-column: 2 / 4; display: flex; gap: 10px; align-items: flex-start; font-size: 14px; cursor: pointer; }
+.force input { width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--del); flex: none; }
+.force .muted { display: block; }
+.go { position: fixed; left: 228px; right: 0; bottom: 0; display: flex; gap: 12px; align-items: center; padding: 14px 40px; background: var(--mat); border-top: 1px solid var(--rule); }
+.sum { margin-right: auto; }
+
+/* ---- new for several accounts ---- */
+.accts { list-style: none; margin: 0; padding: 0; }
+.acct { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 4px 16px; align-items: center; padding: 16px 18px; border-bottom: 1px solid var(--rule); }
+.accts.single .acct { grid-template-columns: minmax(0, 1fr) auto; }
+.order { display: grid; justify-items: center; }
+.order button { all: unset; cursor: pointer; width: 30px; height: 22px; text-align: center; border-radius: 4px; color: var(--ink-2); }
+.order button:hover:not(:disabled) { background: var(--wall-2); color: var(--ink); }
+.order button:focus-visible { outline: 2px solid var(--brass); }
+.order button:disabled { opacity: .25; cursor: default; }
+.acct .name { font-family: var(--display); font-size: 20px; line-height: 1.2; }
+.acct .where { color: var(--ink-2); font-size: 14px; overflow-wrap: anywhere; }
+.acct .state { font-size: 14px; margin-top: 4px; }
+.acct .btns { display: flex; gap: 8px; }
+.acct-foot { display: flex; gap: 16px; align-items: center; padding: 14px 18px; }
+.acct-foot .hint { margin: 0; }
+.acct-foot .btn { flex: none; }
+
+tr.owner th { background: var(--mat); border-top: 2px solid var(--ink-2); padding: 14px; font-weight: 400; }
+tbody tr.owner:first-child th { border-top: none; }
+.fold { all: unset; cursor: pointer; display: inline-flex; gap: 10px; align-items: baseline; }
+.fold:focus-visible { outline: 2px solid var(--brass); outline-offset: 3px; }
+.fold .tri { display: inline-block; width: 10px; color: var(--ink-2); transition: transform .15s; }
+.fold[aria-expanded='true'] .tri { transform: rotate(90deg); }
+.fold .oname { font-family: var(--display); font-size: 19px; }
+.owner .side-note { float: right; font-size: 13px; color: var(--ink-2); padding-top: 4px; }
+
+.from { grid-column: 2 / 4; font-size: 14px; color: var(--ink-2); display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.from b { font-family: var(--mono); font-weight: 500; color: var(--ink); }
+.hatch { background: repeating-linear-gradient(135deg, var(--keep) 0 4px, transparent 4px 8px); }
+.note.away { background: none; border: 1px solid var(--skip); }
+
+dialog .dhint { font-size: 13px; color: var(--ink-2); margin: 6px 0 0; }
+dialog .derr { margin: 16px 0 0; padding: 10px 12px; border-radius: 6px; border: 1px solid var(--del); color: var(--del); font-size: 14px; }
+dialog label small { font-weight: 400; color: var(--ink-2); }
+dialog ul { margin: 12px 0; padding-left: 20px; }
+
+/* ---- the mockup's own controls, not part of the app ---- */
+.mock { border: 1px dashed var(--ink-2); border-radius: 8px; padding: 10px 14px; margin-bottom: 30px; display: flex; gap: 10px 22px; flex-wrap: wrap; align-items: center; font-size: 13px; }
+.mock > b { font: 12px var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--ink-2); }
+.mock label { display: inline-flex; gap: 8px; align-items: center; }
+.mock select { border: 1px solid var(--rule); background: var(--mat); border-radius: 6px; padding: 5px 8px; }
+</style>
+</head>
+<body>
+<div class="shell">
+  <nav class="side" id="side"></nav>
+  <main>
+    <div class="mock" id="mock"></div>
+    <div id="view"></div>
+  </main>
+</div>
+<dialog id="dlg"></dialog>
+
+<script>
+// All names, servers and numbers are made up. The sync numbers do not follow
+// ticks in the assignment; they do follow removed accounts and the situation.
+let lang = 'en', view = 'settings', scenario = 'all'
+const t = (de, en) => (lang === 'de' ? de : en)
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
+const num = (n) => n.toLocaleString(lang)
+const host = (u) => u.replace(/^https?:\/\//, '')
+const $ = (id) => document.getElementById(id)
+
+const seed = () => [
+  { id: 'anna', name: 'Anna', user: 'Anna', server: 'https://photos.example.lan', version: '3.4.0' },
+  { id: 'ben', name: 'Ben', user: 'Ben', server: 'https://photos.example.lan', version: '3.4.0' },
+  { id: 'inge', name: 'Grandma Inge', user: 'Inge', server: 'https://immich.example.org', version: '4.0.0' },
+]
+let accounts = seed()
+// After an update the app knows one account: the connection it already had. Its
+// name comes from Immich, so until Immich answers the server stands in for it.
+const solo = (v) => v === 'one' || v === 'first'
+const start = (v) => {
+  const a = seed()
+  if (v === 'one') return a.slice(0, 1)
+  if (v === 'first') return [{ ...a[0], name: host(a[0].server), user: host(a[0].server) }]
+  return a
+}
+
+const sources = {
+  anna: [
+    { id: 'a1', kind: 'album', name: 'Family', count: 55, shared: true, also: 'ben' },
+    { id: 'a2', kind: 'album', name: 'Our garden', count: 82 },
+    { id: 'a3', kind: 'album', name: 'Summer 2024', count: 130 },
+    { id: 'a4', kind: 'tag', name: 'Pets', count: 120 },
+    { id: 'a5', kind: 'tag', name: 'Travel', count: 311 },
+  ],
+  ben: [
+    { id: 'b1', kind: 'album', name: 'Bike tours', count: 52 },
+    { id: 'b2', kind: 'album', name: 'Family', count: 55, shared: true, also: 'anna' },
+    { id: 'b3', kind: 'tag', name: 'Cooking', count: 69 },
+  ],
+  inge: [
+    { id: 'i1', kind: 'album', name: 'Grandchildren', count: 43 },
+    { id: 'i2', kind: 'album', name: 'Choir', count: 27 },
+  ],
+}
+const frames = [
+  { id: 'living', name: 'Living room', limit: 500, h: 200 },
+  { id: 'kitchen', name: 'Kitchen', limit: 0, h: 30, portrait: true },
+]
+const seedPicks = () => ({ living: new Set(['a2', 'a3', 'b1', 'b2', 'i1']), kitchen: new Set(['a4', 'b3']) })
+let picks = seedPicks(), saved = seedPicks()
+// Per frame and account: photos that stay, that are new, that left the source.
+const plans = {
+  living: { stay: { anna: 208, ben: 96, inge: 37 }, send: { anna: 4, ben: 2, inge: 3 }, gone: { anna: 1 }, dup: 12 },
+  kitchen: { stay: { anna: 120, ben: 61 }, send: { ben: 3 }, gone: {}, dup: 5 },
+}
+let folded = new Set(), query = '', onlyAssigned = false, onlyAccount = '', force = new Set(), skipFrame = new Set()
+
+let known = new Set(accounts.map((a) => a.id)) // accounts this situation started with
+const inUse = () => accounts
+const multi = () => inUse().length > 1
+function stateOf(a) {
+  if (scenario === 'offline' && a.id === 'inge' || scenario === 'first' && a.id === 'anna') return 'offline'
+  if (scenario === 'key' && a.id === 'ben') return 'key'
+  return 'ok'
+}
+const why = (a) => stateOf(a) === 'offline'
+  ? t(`${host(a.server)} antwortet nicht`, `${host(a.server)} does not answer`)
+  : t('Immich lehnt den API-Key ab', 'Immich rejects the API key')
+const photos = (n) => (n === 1 ? t('1 Bild', '1 photo') : t(`${num(n)} Bilder`, `${num(n)} photos`))
+const frameArt = (f) => `<div class="frame ${f.portrait ? 'portrait' : ''}"><div class="mat"><div class="ph" style="--h:${f.h}"></div></div></div>`
+
+// ---------- sidebar ----------
+function side() {
+  const list = inUse(), ok = list.filter((a) => stateOf(a) === 'ok')
+  let dot = 'local', line, sub
+  if (!list.length) [dot, line, sub] = ['', t('Immich nicht verbunden', 'Immich not connected'), '']
+  else if (!multi() && !ok.length) [dot, line, sub] = ['error', t('Immich nicht erreichbar', 'Immich unreachable'), host(list[0].server)]
+  else if (!multi()) [line, sub] = [`Immich ${list[0].version}`, host(list[0].server)]
+  else if (ok.length === list.length) [line, sub] = ['Immich', t(`${list.length} Konten verbunden`, `${list.length} accounts connected`)]
+  else [dot, line, sub] = ['error', 'Immich', t(`${ok.length} von ${list.length} Konten verbunden`, `${ok.length} of ${list.length} accounts connected`)]
+  const nav = (v, label, extra = '') => `<button class="nav" data-go="${v}" ${view === v ? 'aria-current="page"' : ''}>${label}${extra}</button>`
+  $('side').innerHTML = `<div class="brand">Picture-Frame-Control<small>Immich → Frameo · v0.9.0</small></div>
+    <button class="nav" disabled>Frames</button>
+    ${nav('assignment', t('Zuordnung', 'Assignment'))}${nav('sync', 'Sync')}${nav('settings', t('Einstellungen', 'Settings'))}
+    <button class="foot" data-go="settings"><span class="dot ${dot}"></span><b>${line}</b><br><span class="host">${esc(sub)}</span></button>`
+}
+
+// ---------- settings ----------
+function settings() {
+  const list = inUse()
+  const row = (a, i) => {
+    const st = stateOf(a)
+    return `<li class="acct">
+      ${multi() ? `<div class="order">
+        <button data-move="${a.id}" data-by="-1" ${i === 0 ? 'disabled' : ''} aria-label="${esc(t(`${a.name} nach oben`, `Move ${a.name} up`))}">▲</button>
+        <button data-move="${a.id}" data-by="1" ${i === list.length - 1 ? 'disabled' : ''} aria-label="${esc(t(`${a.name} nach unten`, `Move ${a.name} down`))}">▼</button></div>` : ''}
+      <div>
+        <div class="name">${esc(a.name)}</div>
+        <div class="where">${a.name === host(a.server) ? t('Der Name kommt aus Immich, sobald es antwortet.', 'The name comes from Immich once it answers.') : a.user !== a.name ? `${t('Benutzer', 'User')} ${esc(a.user)} · ` : ''}${a.name === host(a.server) ? '' : `<span class="mono">${esc(host(a.server))}</span>`}</div>
+        <div class="state ${st === 'ok' ? 'ok' : 'warn'}">${st === 'ok'
+          ? t(`Verbunden mit Immich ${a.version}`, `Connected to Immich ${a.version}`)
+          : `${esc(why(a))}. ${t('Bilder dieses Kontos bleiben bis dahin unverändert auf den Frames.', 'Until this is fixed, photos from this account stay on the frames unchanged.')}`}</div>
+      </div>
+      <div class="btns">
+        ${st === 'offline' ? `<button class="btn" data-retry>${t('Erneut versuchen', 'Try again')}</button>` : ''}
+        <button class="btn ${st === 'key' ? 'primary' : ''}" data-edit="${a.id}">${st === 'key' ? t('Neuen Key eintragen…', 'Enter new key…') : t('Bearbeiten…', 'Edit…')}</button>
+        <button class="btn danger" data-remove="${a.id}">${t('Entfernen…', 'Remove…')}</button>
+      </div></li>`
+  }
+  return `<div class="head"><div><h1>${t('Einstellungen', 'Settings')}</h1></div></div>
+    <h2 class="group-title">${t('Immich-Konten', 'Immich accounts')}</h2>
+    <div class="panel">
+      ${list.length ? `<ol class="accts ${multi() ? '' : 'single'}">${list.map(row).join('')}</ol>` : `<div class="empty"><p><b>${t('Noch kein Immich-Konto.', 'No Immich account yet.')}</b></p>
+        <p class="muted">${t('Du brauchst die Server-Adresse und einen API-Key aus den Kontoeinstellungen in Immich.', 'You need the server address and an API key from the account settings in Immich.')}</p></div>`}
+      <div class="acct-foot"><button class="btn ${list.length ? '' : 'primary'}" data-add>${t('Konto hinzufügen…', 'Add account…')}</button>
+        ${multi() ? `<p class="hint">${t('Liegt dasselbe Bild in mehreren Konten, kommt es einmal auf den Frame: mit der Bildunterschrift des Kontos, das hier weiter oben steht.',
+          'If the same photo is in several accounts, it goes onto the frame once, with the caption from the account higher in this list.')}</p>` : ''}</div>
+    </div>`
+}
+
+// ---------- assignment ----------
+const dirty = () => frames.some((f) => [...picks[f.id]].sort().join() !== [...saved[f.id]].sort().join())
+function assignment() {
+  const list = inUse()
+  const head = (on) => `<div class="head"><div><h1>${t('Zuordnung', 'Assignment')}</h1><p>${t('Welche Alben und Tags auf welchen Frame kommen.', 'Which albums and tags go onto which frame.')}</p></div>
+    ${on ? `<div class="actions"><button class="btn" data-noop>${t('Aus Immich neu laden', 'Reload from Immich')}</button>
+      <button class="btn" data-discard ${dirty() ? '' : 'disabled'}>${t('Verwerfen', 'Discard')}</button>
+      <button class="btn primary" data-save ${dirty() ? '' : 'disabled'}>${t('Speichern', 'Save')}</button></div>` : ''}</div>`
+  if (!list.length) return `${head(false)}<div class="panel empty"><p><b>${t('Noch kein Immich-Konto.', 'No Immich account yet.')}</b></p><button class="btn primary" data-go="settings">${t('Zu den Einstellungen', 'Go to settings')}</button></div>`
+
+  const cols = 2 + frames.length
+  const assigned = (s) => frames.some((f) => picks[f.id].has(s.id))
+  const body = list.filter((a) => !onlyAccount || a.id === onlyAccount).map((a) => {
+    const away = stateOf(a) !== 'ok'
+    const all = sources[a.id] ?? []
+    const shown = all.filter((s) => (!query || s.name.toLowerCase().includes(query.toLowerCase())) && (!(onlyAssigned || away) || assigned(s)))
+    const open = !folded.has(a.id) || !!query
+    if (scenario === 'first' && a.id === 'anna') return `<tr><td colspan="${cols}"><b>${esc(why(a))}.</b> ${t('Deine Zuordnung ist erhalten. Die Namen der Alben und Tags erscheinen, sobald Immich wieder antwortet.', 'Your assignment is kept. The names of the albums and tags appear once Immich answers again.')}</td></tr>`
+    const row = (s) => `<tr><td>${esc(s.name)}${s.shared ? `<span class="muted"> · ${t('geteilt', 'shared')}${multi() && list.some((x) => x.id === s.also) ? t(`, auch bei ${esc(accounts.find((x) => x.id === s.also).name)}`, `, also in ${esc(accounts.find((x) => x.id === s.also).name)}`) : ''}</span>` : ''}</td>
+      <td class="num mono">${away ? '–' : num(s.count)}</td>
+      ${frames.map((f) => `<td class="c"><input type="checkbox" data-pick="${f.id}" data-src="${s.id}" aria-label="${esc(`${s.name} (${a.name}) → ${f.name}`)}" ${picks[f.id].has(s.id) ? 'checked' : ''} ${away ? 'disabled' : ''}></td>`).join('')}</tr>`
+    const part = (kind, title) => {
+      const rows = shown.filter((s) => s.kind === kind)
+      return rows.length ? `<tr class="grp"><th colspan="${cols}">${title}</th></tr>${rows.map(row).join('')}` : ''
+    }
+    if (query && !shown.length) return ''
+    const albums = all.filter((s) => s.kind === 'album').length, tags = all.length - albums
+    const note = away ? `<span class="warn">${esc(why(a))}</span>` : `${albums} ${albums === 1 ? t('Album', 'album') : t('Alben', 'albums')} · ${tags} ${tags === 1 ? 'Tag' : 'Tags'}`.replace(/Tag/, t('Tag', 'tag'))
+    const owner = multi() ? `<tr class="owner"><th colspan="${cols}"><span class="side-note">${note}</span>
+      <button class="fold" data-fold="${a.id}" aria-expanded="${open}"><span class="tri">▸</span><span class="oname">${esc(a.name)}</span><span class="mono muted">${esc(host(a.server))}</span></button></th></tr>` : ''
+    if (!open) return owner
+    return owner + (away ? `<tr><td colspan="${cols}" class="muted">${t('Nur Zugeordnetes, Stand vom letzten Laden. Änderbar, sobald das Konto wieder erreichbar ist.', 'Only what is assigned, as last loaded. You can change it once the account is reachable again.')}</td></tr>` : '')
+      + part('album', t('Alben', 'Albums')) + part('tag', 'Tags')
+      + (!shown.length ? `<tr><td colspan="${cols}" class="muted">${all.length ? t('Nichts zugeordnet.', 'Nothing assigned.') : t('Keine Alben oder Tags.', 'No albums or tags.')}</td></tr>` : '')
+  }).join('')
+
+  const result = (f) => {
+    const used = list.filter((a) => (sources[a.id] ?? []).some((s) => picks[f.id].has(s.id)))
+    const away = used.filter((a) => stateOf(a) !== 'ok')
+    const sum = used.filter((a) => stateOf(a) === 'ok').flatMap((a) => sources[a.id]).filter((s) => picks[f.id].has(s.id)).reduce((n, s) => n + s.count, 0)
+    if (scenario === 'first' && away.length) {
+      const n = (kind) => sources.anna.filter((s) => s.kind === kind && picks[f.id].has(s.id)).length
+      const albums = n('album'), tags = n('tag')
+      return `<span class="big">${albums + tags}</span>${[albums && t(albums === 1 ? 'Album' : 'Alben', albums === 1 ? 'album' : 'albums'), tags && t(tags === 1 ? 'Tag' : 'Tags', tags === 1 ? 'tag' : 'tags')].filter(Boolean).join(' + ')} ${t('zugeordnet', 'assigned')}`
+    }
+    if (!used.length) return `<span class="muted">${t('Nichts zugeordnet', 'Nothing assigned')}</span>`
+    return `<span class="big">${used.length - away.length > 1 ? `<small>${t('bis zu', 'up to')}</small> ` : ''}${num(sum)}</span>
+      ${f.limit ? t(`Limit ${num(f.limit)}`, `limit ${num(f.limit)}`) : t('kein Limit', 'no limit')}
+      ${away.length ? `<br><span class="warn">${t('ohne', 'without')} ${esc(away.map((a) => a.name).join(', '))}</span>` : ''}`
+  }
+  return `${head(true)}
+    <div class="filterbar">
+      <input type="search" id="q" value="${esc(query)}" placeholder="${t('Alben und Tags durchsuchen', 'Search albums and tags')}" aria-label="${t('Alben und Tags durchsuchen', 'Search albums and tags')}">
+      ${multi() ? `<select id="acc" aria-label="${t('Konto', 'Account')}"><option value="">${t('Alle Konten', 'All accounts')}</option>${list.map((a) => `<option value="${a.id}" ${onlyAccount === a.id ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select>` : ''}
+      <label><input type="checkbox" id="onlyA" ${onlyAssigned ? 'checked' : ''}> ${t('Nur zugeordnete zeigen', 'Show assigned only')}</label>
+    </div>
+    <div class="wrap panel"><table>
+      <thead><tr><th>${t('Quelle', 'Source')}</th><th class="num">${t('Bilder und Videos', 'Photos and videos')}</th>
+        ${frames.map((f) => `<th class="fr"><div class="mini ${f.portrait ? 'portrait' : ''}">${frameArt(f)}</div><span class="fname">${f.name}</span></th>`).join('')}</tr></thead>
+      <tbody>${body || `<tr><td colspan="${cols}" class="muted">${t('Keine Alben oder Tags passen zur Suche.', 'No albums or tags match the search.')}</td></tr>`}</tbody>
+      <tfoot><tr><td colspan="2"><b>${t('Ergebnis je Frame', 'Result per frame')}</b><br><span class="muted">${multi()
+        ? t('Gleiche Bilder aus mehreren Konten sind hier noch mitgezählt. Die genaue Zahl zeigt die Sync-Vorschau.', 'The same photo in several accounts is still counted here. The sync preview shows the exact number.')
+        : scenario === 'first' ? '' : t('Doppelte nur einmal gezählt', 'Duplicates counted once')}</span></td>
+        ${frames.map((f) => `<td class="c">${result(f)}</td>`).join('')}</tr></tfoot>
+    </table></div>`
+}
+
+// ---------- sync ----------
+function planOf(f) {
+  const p = plans[f.id], list = inUse()
+  const r = { stay: 0, unchecked: 0, send: 0, del: 0, from: [], away: [], removed: [] }
+  for (const id of new Set([...Object.keys(p.stay), ...Object.keys(p.send)])) {
+    const a = list.find((x) => x.id === id), quiet = solo(scenario)
+    const stay = (p.stay[id] ?? 0) + (quiet ? p.gone[id] ?? 0 : 0), send = quiet ? 0 : p.send[id] ?? 0, gone = quiet ? 0 : p.gone[id] ?? 0
+    if (!a) {
+      if (!known.has(id)) continue // never connected here
+      r.del += stay + gone
+      r.removed.push(stay + gone)
+    } else if (stateOf(a) !== 'ok') {
+      r.unchecked += stay + gone
+      r.away.push({ a, n: stay + gone })
+      r.from.push([a.name, stay + gone])
+    } else {
+      if (force.has(f.id)) { r.send += stay + send; r.del += stay + gone }
+      else { r.stay += stay; r.send += send; r.del += gone }
+      r.from.push([a.name, stay + send])
+    }
+  }
+  r.dup = r.from.length > 1 ? p.dup : 0
+  return r
+}
+function sync() {
+  const head = `<div class="head"><div><h1>Sync</h1><p>${t('Vorschau: Das passiert beim nächsten Sync. Noch wurde nichts geändert.', 'Preview: this is what the next sync does. Nothing has been changed yet.')}</p></div></div>`
+  const all = frames.map((f) => [f, planOf(f)])
+  const cards = all.map(([f, p]) => {
+    const seg = (n, style, cls = '') => (n ? `<span class="${cls}" style="flex:${n};${style}"></span>` : '')
+    const fact = (color, label, n, extra = '') => `<span><i style="background:var(--${color})"></i>${label} <b>${num(n)}</b>${extra ? ` <span class="muted">${extra}</span>` : ''}</span>`
+    return `<article class="plan panel"><div class="art ${f.portrait ? 'portrait' : ''}">${frameArt(f)}</div><h3>${f.name}</h3>
+      <label class="pick"><input type="checkbox" data-include="${f.id}" ${skipFrame.has(f.id) ? '' : 'checked'}> ${t('Mitsyncen', 'Include')}</label>
+      <div class="bar">${seg(p.stay, 'background:var(--keep)')}${seg(p.unchecked, '', 'hatch')}${seg(p.send, 'background:var(--send)')}${seg(p.del, 'background:var(--del)')}</div>
+      <div class="facts">${fact('keep', t('Bleibt', 'Stays'), p.stay + p.unchecked, p.unchecked ? t(`(davon ${num(p.unchecked)} ungeprüft)`, `(${num(p.unchecked)} of them not checked)`) : '')}
+        ${fact('send', t('Senden', 'To send'), p.send)}
+        ${fact('del', t('Löschen', 'To delete'), p.del, force.has(f.id) ? t('sie kommen neu', 'they come again') : p.removed.length ? t(`(davon ${num(p.removed.reduce((x, y) => x + y, 0))} von entfernten Konten)`, `(${num(p.removed.reduce((x, y) => x + y, 0))} of them from removed accounts)`) : p.del ? t('nicht mehr ausgewählt oder geändert', 'no longer selected, or changed') : '')}</div>
+      ${p.from.length > 1 ? `<div class="from">${p.from.map(([n, c]) => `<span>${esc(n)} <b>${num(c)}</b></span>`).join('')}<span>${t(`${photos(p.dup)} in mehreren Konten, nur einmal gesendet`, `${photos(p.dup)} in several accounts, sent once`)}</span></div>` : ''}
+      ${p.away.map(({ a, n }) => `<div class="note away"><b>${esc(a.name)}: ${esc(why(a))}.</b> ${t(`${photos(n)} aus diesem Konto ${n === 1 ? 'bleibt' : 'bleiben'} unverändert auf dem Frame.${multi() ? ' Die übrigen Konten werden normal gesynct.' : ''}`,
+        `${photos(n)} from this account ${n === 1 ? 'stays' : 'stay'} on the frame unchanged.${multi() ? ' The other accounts sync normally.' : ''}`)} ${stateOf(a) === 'key' ? `<button class="link" data-go="settings">${t('In den Einstellungen beheben', 'Fix in settings')}</button>` : ''}</div>`).join('')}
+      <label class="force"><input type="checkbox" data-force="${f.id}" ${force.has(f.id) ? 'checked' : ''}><span><b>${t('Alles neu senden (Force Sync)', 'Resend everything (force sync)')}</b>
+        <span class="muted">${t('Löscht die Bilder dieser App von diesem Frame und sendet sie neu, aufbereitet nach den aktuellen Einstellungen. Fremde Bilder bleiben.', 'Deletes the photos from this app on this frame and sends them again, prepared with the current settings. Foreign photos stay.')}
+        ${p.away.length ? t(`Bilder von ${esc(p.away.map((x) => x.a.name).join(', '))} sind ausgenommen.`, `Photos from ${esc(p.away.map((x) => x.a.name).join(', '))} are left out.`) : ''}</span></span></label></article>`
+  }).join('')
+  const chosen = all.filter(([f]) => !skipFrame.has(f.id)), sum = (k) => chosen.reduce((n, [, p]) => n + p[k], 0)
+  return `${head}<div class="plans">${cards}</div>
+    <div class="go"><span class="sum"><b>${chosen.length === 1 ? '1 Frame' : `${chosen.length} Frames`}</b> · ${t(`${num(sum('send'))} senden · ${num(sum('del'))} löschen`, `${num(sum('send'))} to send · ${num(sum('del'))} to delete`)}</span>
+      <button class="btn" data-noop>${t('Vorschau aktualisieren', 'Refresh preview')}</button><button class="btn primary" data-noop ${sum('send') + sum('del') ? '' : 'disabled'}>${t('Sync starten', 'Start sync')}</button></div>`
+}
+
+// ---------- dialogs ----------
+function editDialog(a) {
+  const servers = [...new Set(accounts.map((x) => x.server))]
+  $('dlg').innerHTML = `<form id="acctForm" data-id="${a?.id ?? ''}"><div class="in">
+      <h2>${a ? t('Konto bearbeiten', 'Edit account') : t('Immich-Konto hinzufügen', 'Add Immich account')}</h2>
+      <label for="fs">${t('Server-Adresse', 'Server address')}</label>
+      <input id="fs" list="servers" inputmode="url" placeholder="https://photos.example.lan" value="${esc(a?.server ?? '')}" required>
+      <datalist id="servers">${servers.map((s) => `<option value="${esc(s)}">`).join('')}</datalist>
+      <p class="dhint">${t('Ohne /api am Ende. Immich 3.2 oder neuer.', 'Without /api at the end. Immich 3.2 or later.')}</p>
+      <label for="fk">API-Key</label>
+      <input id="fk" type="password" autocomplete="off" ${a && stateOf(a) !== 'key' ? '' : 'required'} placeholder="${!a ? '' : stateOf(a) === 'key' ? t('Abgelehnt. Neuen Key eintragen', 'Rejected. Enter a new key') : t('Gespeichert. Leer lassen, um ihn zu behalten', 'Saved. Leave empty to keep it')}">
+      <p class="dhint">${t('Die Person, der das Konto gehört, erstellt ihn in Immich unter Kontoeinstellungen → API-Schlüssel. Er braucht Lesezugriff auf Alben, Tags und Assets sowie Ansehen und Herunterladen von Assets. Die App speichert ihn verschlüsselt.',
+        'The person who owns the account creates it in Immich under account settings → API keys. It needs read access to albums, tags and assets, plus viewing and downloading assets. The app stores it encrypted.')}</p>
+      <label for="fn">Name <small>${t('(optional, sonst der Name aus Immich)', '(optional, otherwise the name from Immich)')}</small></label>
+      <input id="fn" value="${esc(a && a.name !== a.user ? a.name : '')}" placeholder="${esc(a?.user ?? '')}">
+      <div class="derr" id="ferr" role="alert" hidden></div>
+    </div><footer><button type="button" class="btn" data-close>${t('Abbrechen', 'Cancel')}</button><button class="btn primary">${t('Prüfen und speichern', 'Check and save')}</button></footer></form>`
+  $('dlg').showModal()
+}
+function removeDialog(a) {
+  const hit = frames.map((f) => [f, (plans[f.id].stay[a.id] ?? 0) + (plans[f.id].gone[a.id] ?? 0)]).filter(([, n]) => n)
+  $('dlg').innerHTML = `<div class="in"><h2>${esc(t(`${a.name} entfernen?`, `Remove ${a.name}?`))}</h2>
+    ${hit.length ? `<p>${t('Der nächste Sync löscht die Bilder dieses Kontos von den Frames:', 'The next sync deletes this account’s photos from the frames:')}</p><ul>${hit.map(([f, n]) => `<li>${f.name}: ${photos(n)}</li>`).join('')}</ul>`
+      : `<p>${t('Von diesem Konto ist nichts auf einem Frame.', 'Nothing from this account is on a frame.')}</p>`}
+    <p class="muted">${t('In Immich wird nichts gelöscht. Der API-Key und die Zuordnung dieses Kontos werden aus der App entfernt.', 'Nothing is deleted in Immich. The API key and this account’s assignment are removed from the app.')}</p></div>
+    <footer><button class="btn" data-close>${t('Abbrechen', 'Cancel')}</button><button class="btn danger" data-really="${a.id}">${t('Konto entfernen', 'Remove account')}</button></footer>`
+  $('dlg').showModal()
+}
+
+// ---------- the mockup's controls and events ----------
+function mock() {
+  const opts = { all: t('Alle verbunden', 'All connected'), offline: t('Ein Server offline', 'One server offline'), key: t('Ein API-Key abgelehnt', 'One API key rejected'), one: t('Direkt nach dem Update', 'Right after the update'), first: t('Nach dem Update, Immich offline', 'After the update, Immich offline') }
+  $('mock').innerHTML = `<b>Mockup</b>
+    <label>${t('Situation', 'Situation')} <select id="scn">${Object.entries(opts).map(([k, v]) => `<option value="${k}" ${scenario === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+    <label>${t('Sprache', 'Language')} <select id="lng"><option value="en" ${lang === 'en' ? 'selected' : ''}>English</option><option value="de" ${lang === 'de' ? 'selected' : ''}>Deutsch</option></select></label>
+    <button class="link" data-reset>${t('Zurücksetzen', 'Reset')}</button>
+    <span class="muted">${t('Beim Hinzufügen geht jeder Key. Einer mit „bad“ wird abgelehnt.', 'When adding, any key works. One containing “bad” is rejected.')}</span>`
+}
+function render() {
+  document.documentElement.lang = lang
+  side(); mock()
+  $('view').innerHTML = { settings, assignment, sync }[view]()
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button')
+  if (!b) return
+  const d = b.dataset
+  if (d.go) { view = d.go; scrollTo(0, 0) }
+  else if (d.move) {
+    const i = accounts.findIndex((a) => a.id === d.move), j = i + Number(d.by)
+    ;[accounts[i], accounts[j]] = [accounts[j], accounts[i]]
+    render()
+    const again = [...document.querySelectorAll(`[data-move="${d.move}"]`)]
+    ;(again.find((x) => x.dataset.by === d.by && !x.disabled) ?? again.find((x) => !x.disabled))?.focus()
+    return
+  }
+  else if ('add' in d) return editDialog()
+  else if (d.edit) return editDialog(accounts.find((a) => a.id === d.edit))
+  else if (d.remove) return removeDialog(accounts.find((a) => a.id === d.remove))
+  else if (d.really) {
+    for (const f of frames) for (const s of sources[d.really] ?? []) { picks[f.id].delete(s.id); saved[f.id].delete(s.id) }
+    accounts = accounts.filter((a) => a.id !== d.really)
+    if (onlyAccount === d.really) onlyAccount = ''
+    $('dlg').close()
+  }
+  else if ('close' in d) return $('dlg').close()
+  else if ('retry' in d) {
+    if (scenario === 'first') { Object.assign(accounts.find((a) => a.id === 'anna'), { name: 'Anna', user: 'Anna' }); scenario = 'one' } else scenario = 'all'
+  }
+  else if (d.fold) folded.has(d.fold) ? folded.delete(d.fold) : folded.add(d.fold)
+  else if ('save' in d) saved = Object.fromEntries(frames.map((f) => [f.id, new Set(picks[f.id])]))
+  else if ('discard' in d) picks = Object.fromEntries(frames.map((f) => [f.id, new Set(saved[f.id])]))
+  else if ('reset' in d) { accounts = seed(); known = new Set(accounts.map((a) => a.id)); picks = seedPicks(); saved = seedPicks(); scenario = 'all'; query = onlyAccount = ''; onlyAssigned = false; folded.clear(); force.clear(); skipFrame.clear() }
+  else return
+  render()
+})
+document.addEventListener('change', (e) => {
+  const el = e.target, d = el.dataset, flip = (set, k) => (set.has(k) ? set.delete(k) : set.add(k))
+  if (el.id === 'scn') {
+    if (solo(el.value) || solo(scenario)) {
+      accounts = start(el.value)
+      known = new Set(accounts.map((a) => a.id)); picks = seedPicks(); saved = seedPicks()
+    }
+    scenario = el.value; onlyAccount = ''
+  }
+  else if (el.id === 'lng') lang = el.value
+  else if (el.id === 'acc') onlyAccount = el.value
+  else if (el.id === 'onlyA') onlyAssigned = el.checked
+  else if (d.pick) flip(picks[d.pick], d.src)
+  else if (d.force) flip(force, d.force)
+  else if (d.include) flip(skipFrame, d.include)
+  else return
+  const at = document.querySelector('.wrap')?.scrollTop
+  render()
+  if (at) document.querySelector('.wrap').scrollTop = at
+})
+document.addEventListener('input', (e) => {
+  if (e.target.id !== 'q') return
+  query = e.target.value
+  render()
+  const q = $('q'); q.focus(); q.setSelectionRange(query.length, query.length)
+})
+document.addEventListener('submit', (e) => {
+  e.preventDefault()
+  const id = e.target.dataset.id, server = $('fs').value.trim().replace(/\/+$/, ''), key = $('fk').value, name = $('fn').value.trim()
+  const fail = (text) => { $('ferr').textContent = text; $('ferr').hidden = false }
+  if (!/^https?:\/\/./.test(server)) return fail(t('Die Server-Adresse muss mit http:// oder https:// beginnen.', 'The server address must start with http:// or https://.'))
+  if (key.includes('bad')) return fail(t('Immich lehnt den API-Key ab.', 'Immich rejects the API key.'))
+  if (id) {
+    const a = accounts.find((x) => x.id === id)
+    Object.assign(a, { server, name: name || a.user })
+    if (scenario === 'key' && id === 'ben' && key) scenario = 'all'
+  } else {
+    const nid = `n${Date.now()}`
+    sources[nid] = [{ id: `${nid}1`, kind: 'album', name: 'Holidays', count: 64 }, { id: `${nid}2`, kind: 'tag', name: 'Favourites', count: 31 }]
+    accounts.push({ id: nid, name: name || 'Carla', user: 'Carla', server, version: '3.4.0' })
+  }
+  $('dlg').close()
+  render()
+})
+render()
+</script>
+</body>
+</html>

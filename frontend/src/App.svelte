@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { SettingsService } from '../bindings/github.com/dhcgn/picture-frame-control'
-  import { app, checkUpdate, installUpdate, listenSync, loadFrames, loadImmich, probeAll } from './lib/state.svelte'
+  import { app, checkUpdate, installUpdate, listenSync, hostOf, loadAccounts, loadFrames, probeAll } from './lib/state.svelte'
   import { lang, t } from './lib/i18n.svelte'
   import Frames from './views/Frames.svelte'
   import FrameDetail from './views/FrameDetail.svelte'
@@ -17,7 +17,7 @@
     SettingsService.Get().then((s) => (lang.current = s.language as 'de' | 'en'))
     listenSync()
     checkUpdate()
-    loadImmich()
+    loadAccounts()
     await loadFrames()
     probeAll()
   })
@@ -36,11 +36,20 @@
   }
 
   const immichLine = $derived.by(() => {
-    const im = app.immich
-    if (im.state === 'none') return { dot: '', text: t('Immich nicht verbunden', 'Immich not connected') }
-    if (im.state === 'checking') return { dot: 'busy', text: 'Immich…' }
-    if (im.state === 'error') return { dot: 'error', text: t('Immich-Fehler', 'Immich error') }
-    return { dot: 'local', text: `Immich ${im.info?.version}` }
+    const all = app.accounts ?? []
+    const ok = all.filter((a) => a.state === 'ok').length
+    const title = all.map((a) => `${a.name}: ${a.error || hostOf(a)}`).join('\n')
+    const sub = all.length === 1 ? hostOf(all[0]) : ''
+    if (!app.accounts || all.some((a) => !a.state)) return { dot: 'busy', text: 'Immich…', sub, title }
+    if (!all.length) return { dot: '', text: t('Immich nicht verbunden', 'Immich not connected'), sub, title }
+    if (all.length === 1) {
+      const [a] = all
+      if (a.state === 'ok') return { dot: 'local', text: `Immich ${a.version}`, sub, title }
+      return { dot: 'error', text: a.state === 'offline' ? t('Immich nicht erreichbar', 'Immich unreachable') : t('Immich-Fehler', 'Immich error'), sub, title }
+    }
+    return ok === all.length
+      ? { dot: 'local', text: 'Immich', sub: t(`${ok} Konten verbunden`, `${ok} accounts connected`), title }
+      : { dot: 'error', text: 'Immich', sub: t(`${ok} von ${all.length} Konten verbunden`, `${ok} of ${all.length} accounts connected`), title }
   })
 </script>
 
@@ -60,9 +69,9 @@
         {t('Update auf', 'Update to')} {app.update.latest}
       </button>
     {/if}
-    <button class="foot" onclick={() => go('settings')} title={app.immich.error || app.immich.conn.server}>
+    <button class="foot" onclick={() => go('settings')} title={immichLine.title}>
       <span class="dot {immichLine.dot}"></span><b>{immichLine.text}</b>
-      {#if app.immich.conn.server}<br /><span class="host">{app.immich.conn.server.replace(/^https?:\/\//, '')}</span>{/if}
+      {#if immichLine.sub}<br /><span class="host">{immichLine.sub}</span>{/if}
     </button>
   </nav>
 
@@ -76,7 +85,7 @@
     {:else if view === 'assignment'}
       <Assignment onsettings={() => go('settings')} onframes={() => go('frames')} />
     {:else if view === 'sync'}
-      <Sync onassign={() => go('assignment')} />
+      <Sync onassign={() => go('assignment')} onsettings={() => go('settings')} />
     {:else}
       <Settings />
     {/if}

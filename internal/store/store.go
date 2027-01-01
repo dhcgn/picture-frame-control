@@ -4,9 +4,10 @@
 //
 // config.json holds everything that may be read in plain text. secrets.dat
 // holds the client's private key (its identity: every frame is paired to it)
-// and later the Immich API key, encrypted with DPAPI for the current Windows
-// user. Both are written through a temporary file so a crash cannot leave
-// half a file behind.
+// and the Immich API key, encrypted with DPAPI for the current Windows user.
+// accounts.json and accounts.dat hold the same for further Immich accounts,
+// see Account. All are written through a temporary file so a crash cannot
+// leave half a file behind.
 package store
 
 import (
@@ -20,6 +21,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/dhcgn/picture-frame-control/internal/account"
 	"github.com/dhcgn/picture-frame-control/internal/config"
 	"github.com/dhcgn/picture-frame-control/internal/i18n"
 	"github.com/dhcgn/picture-frame-control/internal/sdg"
@@ -31,7 +33,8 @@ type Size struct {
 	H int `json:"h"`
 }
 
-// Sources are the Immich albums and tags mirrored onto a frame.
+// Sources are the Immich albums and tags mirrored onto a frame, of all
+// accounts together, each named by an account.Ref.
 type Sources struct {
 	Albums []string `json:"albums"`
 	Tags   []string `json:"tags"`
@@ -58,12 +61,13 @@ type Frame struct {
 
 // Config is the plain-text part of the store.
 type Config struct {
-	Language     string  `json:"language"` // "de", "en", or "" to follow Windows
-	ClientName   string  `json:"clientName"`
-	ImmichServer string  `json:"immichServer"` // origin, e.g. https://photos.example.lan
-	Magick       string  `json:"magick"`       // magick.exe; empty sends Immich's preview as it is
-	FFmpeg       string  `json:"ffmpeg"`       // ffmpeg.exe; empty skips videos
-	Frames       []Frame `json:"frames"`
+	Language     string    `json:"language"` // "de", "en", or "" to follow Windows
+	ClientName   string    `json:"clientName"`
+	ImmichServer string    `json:"immichServer"` // the main account's origin, e.g. https://photos.example.lan
+	Magick       string    `json:"magick"`       // magick.exe; empty sends Immich's preview as it is
+	FFmpeg       string    `json:"ffmpeg"`       // ffmpeg.exe; empty skips videos
+	Frames       []Frame   `json:"frames"`
+	Accounts     []Account `json:"-"` // in the user's order; kept in accounts.json
 }
 
 type secrets struct {
@@ -77,6 +81,10 @@ type Store struct {
 	mu  sync.Mutex
 	cfg Config
 	sec secrets
+
+	keys           map[string]string // API keys of further accounts, by account id
+	names          map[string]string // albums and tags seen so far, by account.Ref
+	accountsOnDisk []byte            // accounts.json as it is now
 }
 
 // DefaultDir is %APPDATA%\picture-frame-control.
@@ -100,13 +108,8 @@ func Open(dir string) (*Store, error) {
 		return nil, err
 	}
 	if b, err := os.ReadFile(s.path("secrets.dat")); err == nil {
-		plain, err := unprotect(b)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", i18n.T("Schlüsseldatei nicht entschlüsselbar (anderer Windows-Benutzer?)",
-				"Cannot decrypt the key file (another Windows user?)"), err)
-		}
-		if err := json.Unmarshal(plain, &s.sec); err != nil {
-			return nil, fmt.Errorf("%s: %w", i18n.T("Schlüsseldatei beschädigt", "The key file is damaged"), err)
+		if err := s.decrypt(b, &s.sec); err != nil {
+			return nil, err
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return nil, err
@@ -116,7 +119,7 @@ func Open(dir string) (*Store, error) {
 		name := config.DefaultClientName()
 		s.cfg.ClientName = name[strings.LastIndex(name, `\`)+1:]
 	}
-	return s, nil
+	return s, s.openAccounts()
 }
 
 func (s *Store) path(name string) string { return filepath.Join(s.dir, name) }
@@ -125,8 +128,11 @@ func (s *Store) path(name string) string { return filepath.Join(s.dir, name) }
 func (s *Store) Config() Config {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	c := s.cfg
-	c.Frames = slices.Clone(s.cfg.Frames)
+	return s.cfg.clone()
+}
+
+func (c Config) clone() Config {
+	c.Frames, c.Accounts = slices.Clone(c.Frames), slices.Clone(c.Accounts)
 	return c
 }
 
@@ -150,16 +156,23 @@ func (s *Store) index(id string) int {
 func (s *Store) Update(fn func(*Config) error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	c := s.cfg
-	c.Frames = slices.Clone(s.cfg.Frames)
+	c := s.cfg.clone()
 	if err := fn(&c); err != nil {
 		return err
 	}
-	b, err := json.MarshalIndent(c, "", "  ")
+	settle(&c)
+	plain := c.clone() // as older releases know it: with the main account's sources only
+	for i := range plain.Frames {
+		plain.Frames[i].Sources = plain.Frames[i].Sources.Of(account.Main)
+	}
+	b, err := json.MarshalIndent(plain, "", "  ")
 	if err != nil {
 		return err
 	}
 	if err := s.write("config.json", b); err != nil {
+		return err
+	}
+	if err := s.saveAccounts(c); err != nil {
 		return err
 	}
 	s.cfg = c
@@ -197,7 +210,7 @@ func (s *Store) Identity() (*sdg.Identity, error) {
 		}
 		sec := s.sec
 		sec.PrivateKey = id.Private.String()
-		if err := s.saveSecrets(sec); err != nil {
+		if err := s.encrypt("secrets.dat", sec); err != nil {
 			return nil, err
 		}
 		s.sec = sec
@@ -210,28 +223,22 @@ func (s *Store) Identity() (*sdg.Identity, error) {
 	return sdg.IdentityFromPrivate(k), nil
 }
 
-// ImmichAPIKey returns the stored Immich API key.
-func (s *Store) ImmichAPIKey() string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.sec.ImmichAPIKey
-}
-
-// SetImmichAPIKey stores the Immich API key.
-func (s *Store) SetImmichAPIKey(key string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	sec := s.sec
-	sec.ImmichAPIKey = key
-	if err := s.saveSecrets(sec); err != nil {
-		return err
+// decrypt reads what encrypt wrote.
+func (s *Store) decrypt(b []byte, into any) error {
+	plain, err := unprotect(b)
+	if err != nil {
+		return fmt.Errorf("%s: %w", i18n.T("Schlüsseldatei nicht entschlüsselbar (anderer Windows-Benutzer?)",
+			"Cannot decrypt the key file (another Windows user?)"), err)
 	}
-	s.sec = sec
+	if err := json.Unmarshal(plain, into); err != nil {
+		return fmt.Errorf("%s: %w", i18n.T("Schlüsseldatei beschädigt", "The key file is damaged"), err)
+	}
 	return nil
 }
 
-func (s *Store) saveSecrets(sec secrets) error {
-	b, err := json.Marshal(sec)
+// encrypt saves v to a file only the current Windows user can read.
+func (s *Store) encrypt(name string, v any) error {
+	b, err := json.Marshal(v)
 	if err != nil {
 		return err
 	}
@@ -239,7 +246,7 @@ func (s *Store) saveSecrets(sec secrets) error {
 	if err != nil {
 		return fmt.Errorf("%s: %w", i18n.T("Verschlüsseln fehlgeschlagen", "encryption failed"), err)
 	}
-	return s.write("secrets.dat", enc)
+	return s.write(name, enc)
 }
 
 func (s *Store) write(name string, data []byte) error {
@@ -315,7 +322,7 @@ func (s *Store) ImportUnframeo(path string) (int, error) {
 	s.mu.Lock()
 	sec := s.sec
 	sec.PrivateKey = uc.PrivateKey
-	err = s.saveSecrets(sec)
+	err = s.encrypt("secrets.dat", sec)
 	if err == nil {
 		s.sec = sec
 	}

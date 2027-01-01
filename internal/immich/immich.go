@@ -38,7 +38,7 @@ func New(server, apiKey string) (*Client, error) {
 			"The server address must start with http:// or https://"))
 	}
 	if strings.TrimSpace(apiKey) == "" {
-		return nil, errors.New(i18n.T("Der API-Key fehlt", "The API key is missing"))
+		return nil, ErrNoKey
 	}
 	base := strings.TrimSuffix(strings.TrimRight(u.String(), "/"), "/api")
 	return &Client{
@@ -49,14 +49,26 @@ func New(server, apiKey string) (*Client, error) {
 	}, nil
 }
 
-// StatusError is an HTTP error answer from Immich.
+// ErrNoKey says that there is no API key to try.
+var ErrNoKey error = noKey{}
+
+type noKey struct{}
+
+func (noKey) Error() string { return i18n.T("Der API-Key fehlt", "The API key is missing") }
+
+// StatusError is an answer from Immich that is no use: an HTTP error, or what
+// Text says.
 type StatusError struct {
 	Code    int
 	Path    string
 	Message string
+	Text    string // the whole error in words, instead of the above
 }
 
 func (e *StatusError) Error() string {
+	if e.Text != "" {
+		return e.Text
+	}
 	switch e.Code {
 	case http.StatusUnauthorized:
 		return i18n.T("Immich lehnt den API-Key ab", "Immich rejects the API key")
@@ -182,6 +194,18 @@ func (v Version) AtLeast(major, minor int) bool {
 func (c *Client) Version(ctx context.Context) (Version, error) {
 	var v Version
 	return v, c.call(ctx, http.MethodGet, "/server/version", nil, &v)
+}
+
+// Answers reports, within timeout, why the server cannot be reached, or nil.
+// An error answer is an answer: what is wrong shows when it matters.
+func (c *Client) Answers(ctx context.Context, timeout time.Duration) error {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	_, err := c.Version(ctx)
+	if _, ok := errors.AsType[*StatusError](err); ok {
+		return nil
+	}
+	return err
 }
 
 // User is the owner of the API key.

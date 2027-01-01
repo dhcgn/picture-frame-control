@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/dhcgn/picture-frame-control/internal/account"
 	"github.com/dhcgn/picture-frame-control/internal/config"
 	"github.com/dhcgn/picture-frame-control/internal/sdg"
 	"github.com/dhcgn/picture-frame-control/internal/store"
@@ -30,7 +31,7 @@ func TestIdentityAndFramesSurviveReopen(t *testing.T) {
 	if err := s.UpdateFrame(peer.Public.String(), func(f *store.Frame) { f.Limit = 300 }); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetImmichAPIKey("secret-api-key"); err != nil {
+	if err := s.SetImmichAPIKey(account.Main, "secret-api-key"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -45,7 +46,7 @@ func TestIdentityAndFramesSurviveReopen(t *testing.T) {
 	if id2.Private != id.Private {
 		t.Error("identity changed across reopen")
 	}
-	if again.ImmichAPIKey() != "secret-api-key" {
+	if again.ImmichAPIKey(account.Main) != "secret-api-key" {
 		t.Error("Immich API key lost across reopen")
 	}
 	f, err := again.Frame(peer.Public.String())

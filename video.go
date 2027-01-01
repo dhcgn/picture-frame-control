@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/dhcgn/picture-frame-control/internal/account"
 	"github.com/dhcgn/picture-frame-control/internal/i18n"
 	"github.com/dhcgn/picture-frame-control/internal/immich"
 	"github.com/dhcgn/picture-frame-control/internal/store"
@@ -176,7 +177,7 @@ func (s *SyncService) videoFile(ctx context.Context, c *immich.Client, a syncpla
 		return "", "", "", 0, err
 	}
 	defer os.Remove(orig.Name())
-	err = c.Original(ctx, a.ID, orig)
+	err = c.Original(ctx, account.ID(a.ID), orig)
 	if cerr := orig.Close(); err == nil {
 		err = cerr
 	}

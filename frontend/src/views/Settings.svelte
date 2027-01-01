@@ -1,27 +1,21 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { Browser } from '@wailsio/runtime'
-  import { ImmichService, SettingsService } from '../../bindings/github.com/dhcgn/picture-frame-control'
+  import { SettingsService } from '../../bindings/github.com/dhcgn/picture-frame-control'
   import type { Settings } from '../../bindings/github.com/dhcgn/picture-frame-control/models'
-  import { app, checkUpdate, errText, installUpdate, loadFrames, loadImmich, loadSources, notify, probeAll } from '../lib/state.svelte'
+  import Accounts from '../lib/Accounts.svelte'
+  import { app, checkUpdate, errText, installUpdate, loadFrames, notify, probeAll } from '../lib/state.svelte'
   import { lang, t } from '../lib/i18n.svelte'
 
   let s = $state<Settings | null>(null)
   let checking = $state(false)
   let name = $state('')
-  let server = $state(app.immich.conn.server)
-  let apiKey = $state('')
-  let connecting = $state(false)
 
   async function load() {
     s = await SettingsService.Get()
     name = s.clientName
   }
   onMount(load)
-  // The stored address may arrive after this page opened.
-  $effect(() => {
-    if (!server && app.immich.conn.server) server = app.immich.conn.server
-  })
 
   async function setLanguage(choice: string) {
     try {
@@ -67,23 +61,6 @@
     checking = false
     if (app.update?.enabled && !app.update.available)
       notify(t(`${app.update.current} ist die neueste Version.`, `${app.update.current} is the latest version.`))
-  }
-
-  async function connect(e: SubmitEvent) {
-    e.preventDefault()
-    connecting = true
-    try {
-      const info = await ImmichService.Connect(server, apiKey)
-      apiKey = ''
-      await loadImmich()
-      app.sources = null
-      loadSources()
-      notify(t(`Mit Immich ${info.version} verbunden.`, `Connected to Immich ${info.version}.`))
-    } catch (err) {
-      notify(errText(err), 'error')
-    } finally {
-      connecting = false
-    }
   }
 
   async function saveName(e: SubmitEvent) {
@@ -135,30 +112,7 @@
   </div>
 {/if}
 
-<h2 class="group-title">Immich</h2>
-<form class="form panel" onsubmit={connect}>
-  <div class="row">
-    <label class="k" for="iu">{t('Server-Adresse', 'Server address')}<small>{t('Ohne /api am Ende', 'Without /api at the end')}</small></label>
-    <div><input id="iu" type="text" inputmode="url" placeholder="https://photos.example.lan" bind:value={server} required /></div>
-  </div>
-  <div class="row">
-    <label class="k" for="ik">API-Key<small>{t('Verschlüsselt gespeichert', 'Stored encrypted')}</small></label>
-    <div>
-      <input id="ik" type="password" autocomplete="off" bind:value={apiKey}
-        placeholder={app.immich.conn.hasKey ? t('Gespeichert. Leer lassen, um ihn zu behalten', 'Saved. Leave empty to keep it') : t('In Immich: Kontoeinstellungen → API-Schlüssel', 'In Immich: account settings → API keys')} />
-      <button class="btn primary" disabled={connecting || !server.trim() || (!apiKey && !app.immich.conn.hasKey)}>
-        {connecting ? t('Prüfe…', 'Checking…') : t('Verbinden', 'Connect')}
-      </button>
-      {#if app.immich.state === 'ok'}
-        <p class="hint ok">{t(`Verbunden mit Immich ${app.immich.info?.version} als „${app.immich.info?.user}“.`, `Connected to Immich ${app.immich.info?.version} as “${app.immich.info?.user}”.`)}</p>
-      {:else if app.immich.state === 'error'}
-        <p class="hint warn">{app.immich.error}</p>
-      {/if}
-      <p class="hint">{t('Der Key braucht Lesezugriff auf Alben, Tags und Assets. Für den Sync zusätzlich Ansehen und Herunterladen von Assets.',
-        'The key needs read access to albums, tags and assets. For the sync, also viewing and downloading assets.')}</p>
-    </div>
-  </div>
-</form>
+<Accounts />
 
 {#if s}
   <h2 class="group-title">{t('Bilder und Videos aufbereiten', 'Preparing photos and videos')}</h2>
@@ -255,5 +209,4 @@
   .row input { margin-right: 6px; }
   .link { all: unset; cursor: pointer; text-decoration: underline; }
   .link:focus-visible { outline: 2px solid var(--brass); }
-  input[type='password'] { border: 1px solid var(--rule); background: var(--wall); border-radius: 6px; padding: 7px 10px; width: min(420px, 100%); }
 </style>
